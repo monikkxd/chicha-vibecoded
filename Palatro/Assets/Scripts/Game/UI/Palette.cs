@@ -1,0 +1,33 @@
+using Palatro.Core;
+using UnityEngine;
+
+namespace Palatro.Game.UI
+{
+    /// <summary>Colores provisionales del prototipo.</summary>
+    public static class Palette
+    {
+        public static readonly Color Background = new Color32(0x1E, 0x2A, 0x26, 0xFF);
+        public static readonly Color Panel = new Color32(0x14, 0x1C, 0x19, 0xFF);
+        public static readonly Color SlotOpen = new Color32(0xE8, 0xE2, 0xD0, 0xFF);   // papel
+        public static readonly Color SlotClosed = new Color32(0x3A, 0x44, 0x40, 0xFF);
+        public static readonly Color SlotValid = new Color32(0x9F, 0xE0, 0x8F, 0xFF);
+        public static readonly Color CardFrame = new Color32(0x10, 0x10, 0x10, 0xFF);
+        public static readonly Color Selected = new Color32(0xFF, 0xD4, 0x3B, 0xFF);
+        public static readonly Color Ink = new Color32(0x22, 0x22, 0x22, 0xFF);
+        public static readonly Color Send = new Color32(0x2F, 0x80, 0xED, 0xFF);
+        public static readonly Color Discard = new Color32(0xD9, 0x48, 0x3B, 0xFF);
+        public static readonly Color Neutral = new Color32(0x55, 0x60, 0x5C, 0xFF);
+        public static readonly Color Error = new Color32(0xFF, 0x8A, 0x80, 0xFF);
+
+        public static Color For(Sector sector)
+        {
+            switch (sector)
+            {
+                case Sector.Technology: return new Color32(0x4A, 0x90, 0xE2, 0xFF);
+                case Sector.Creativity: return new Color32(0xC0, 0x5C, 0xD6, 0xFF);
+                case Sector.Sales: return new Color32(0xF0, 0x9A, 0x3E, 0xFF);
+                default: return new Color32(0x4C, 0xAF, 0x6E, 0xFF);
+            }
+        }
+    }
+}

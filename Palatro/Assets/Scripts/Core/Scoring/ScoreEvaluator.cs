@@ -56,42 +56,62 @@ namespace Palatro.Core.Scoring
         public static ScoreResult Evaluate(CVBoard board, Offer offer, IReadOnlyList<IScoringEffect> jokers = null)
         {
             var ctx = new ScoringContext(board, offer);
+            var systemEffects = SystemEffects(offer);
             jokers = jokers ?? Array.Empty<IScoringEffect>();
 
-            // Efectos del sistema (oferta + combos), ordenados de forma estable por Order.
-            var systemEffects = new List<IScoringEffect>();
-            if (offer.Modifier != OfferModifier.None)
-                systemEffects.Add(new OfferModifierEffect(offer.Modifier));
-            systemEffects.AddRange(BuiltInEffects);
-            systemEffects = systemEffects.OrderBy(e => e.Order).ToList(); // OrderBy es estable
-
             foreach (var phase in Phases)
-            {
-                ctx.Phase = phase;
-                // Dentro de cada fase: primero el sistema, luego los jokers según la barra.
-                var effects = systemEffects.Where(e => e.Phase == phase)
-                    .Concat(jokers.Where(j => j.Phase == phase))
-                    .ToList();
-
-                if (phase == ScoringPhase.CardScored)
-                {
-                    foreach (var slot in board.OccupiedSlots())
-                    {
-                        ctx.CurrentSlot = slot;
-                        ScoreCard(ctx, slot);
-                        foreach (var effect in effects) effect.Apply(ctx);
-                    }
-                    ctx.CurrentSlot = null;
-                }
-                else
-                {
-                    foreach (var effect in effects) effect.Apply(ctx);
-                }
-            }
+                RunPhase(ctx, phase, systemEffects, jokers);
 
             long points = (long)Math.Floor(ctx.Chips * ctx.Mult + 1e-9);
             ctx.LogTotal(points);
             return new ScoreResult(ctx.Chips, ctx.Mult, points, ctx.MoneyEarned, ctx.Events.ToList());
+        }
+
+        /// <summary>
+        /// Las reglas en vigor (multiplicadores de hueco, secciones anuladas...) tras aplicar
+        /// la oferta y los jokers de cambio de regla, sin puntuar nada. Para que la vista
+        /// muestre los multiplicadores reales sin calcularlos ella.
+        /// </summary>
+        public static ScoringContext PreviewRules(CVBoard board, Offer offer, IReadOnlyList<IScoringEffect> jokers = null)
+        {
+            var ctx = new ScoringContext(board, offer);
+            RunPhase(ctx, ScoringPhase.OfferModifiers, SystemEffects(offer), jokers ?? Array.Empty<IScoringEffect>());
+            return ctx;
+        }
+
+        /// <summary>Efectos del sistema (oferta + combos), ordenados de forma estable por Order.</summary>
+        static List<IScoringEffect> SystemEffects(Offer offer)
+        {
+            var effects = new List<IScoringEffect>();
+            if (offer.Modifier != OfferModifier.None)
+                effects.Add(new OfferModifierEffect(offer.Modifier));
+            effects.AddRange(BuiltInEffects);
+            return effects.OrderBy(e => e.Order).ToList(); // OrderBy es estable
+        }
+
+        static void RunPhase(ScoringContext ctx, ScoringPhase phase,
+                             List<IScoringEffect> systemEffects, IReadOnlyList<IScoringEffect> jokers)
+        {
+            ctx.Phase = phase;
+            // Dentro de cada fase: primero el sistema, luego los jokers según la barra.
+            var effects = systemEffects.Where(e => e.Phase == phase)
+                .Concat(jokers.Where(j => j.Phase == phase))
+                .ToList();
+
+            if (phase == ScoringPhase.CardScored)
+            {
+                foreach (var slot in ctx.Board.OccupiedSlots())
+                {
+                    ctx.CurrentSlot = slot;
+                    ScoreCard(ctx, slot);
+                    foreach (var effect in effects) effect.Apply(ctx);
+                }
+                ctx.CurrentSlot = null;
+            }
+            else
+            {
+                foreach (var effect in effects) effect.Apply(ctx);
+            }
         }
 
         /// <summary>Paso 3: fichas_base × mult_hueco × bonus_oferta.</summary>
