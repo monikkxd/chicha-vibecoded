@@ -46,10 +46,20 @@ namespace Palatro.Core.Scoring
         /// </summary>
         public double ReconversionMultiplier { get; set; } = 1.0;
 
-        public ScoringContext(CVBoard board, Offer offer)
+        /// <summary>
+        /// Aleatoriedad de los efectos (Referencias Inventadas). Se resuelve dentro del
+        /// evaluador, así que el registro ya cuenta lo que pasó antes de animarlo.
+        /// </summary>
+        public Random Random { get; }
+
+        /// <summary>Si es true, la tirada puntúa 0 (Referencias Inventadas).</summary>
+        public bool RollNullified { get; private set; }
+
+        public ScoringContext(CVBoard board, Offer offer, Random random = null)
         {
             Board = board ?? throw new ArgumentNullException(nameof(board));
             Offer = offer ?? throw new ArgumentNullException(nameof(offer));
+            Random = random ?? new Random(0);
 
             foreach (var section in CVBoard.Sections)
             {
@@ -106,6 +116,13 @@ namespace Palatro.Core.Scoring
         /// <summary>Un combo que se cumplía pero está anulado por la oferta.</summary>
         public void Nullify(string sourceId, string label, Section? section = null) =>
             Log(ScoreOperation.Nullified, sourceId, label, 0, null, section);
+
+        /// <summary>Anula la puntuación de toda la tirada.</summary>
+        public void NullifyRoll(string sourceId, string label)
+        {
+            RollNullified = true;
+            Log(ScoreOperation.NullifyRoll, sourceId, label, 0, null, null);
+        }
 
         internal void LogTotal(long points) =>
             Log(ScoreOperation.Total, "total", "Puntos", points, null, null);

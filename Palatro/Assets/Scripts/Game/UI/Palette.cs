@@ -19,6 +19,30 @@ namespace Palatro.Game.UI
         public static readonly Color Neutral = new Color32(0x55, 0x60, 0x5C, 0xFF);
         public static readonly Color Error = new Color32(0xFF, 0x8A, 0x80, 0xFF);
 
+        public static readonly Color Money = new Color32(0xFF, 0xD4, 0x3B, 0xFF);
+
+        public static Color For(Palatro.Core.Jokers.JokerFamily family)
+        {
+            switch (family)
+            {
+                case Palatro.Core.Jokers.JokerFamily.Chips: return new Color32(0x2C, 0x4F, 0x7C, 0xFF);
+                case Palatro.Core.Jokers.JokerFamily.AdditiveMult: return new Color32(0x7C, 0x2C, 0x2C, 0xFF);
+                case Palatro.Core.Jokers.JokerFamily.MultiplicativeMult: return new Color32(0x5E, 0x2C, 0x7C, 0xFF);
+                default: return new Color32(0x7C, 0x55, 0x2C, 0xFF);
+            }
+        }
+
+        public static string FamilyName(Palatro.Core.Jokers.JokerFamily family)
+        {
+            switch (family)
+            {
+                case Palatro.Core.Jokers.JokerFamily.Chips: return "Fichas";
+                case Palatro.Core.Jokers.JokerFamily.AdditiveMult: return "Mult aditivo";
+                case Palatro.Core.Jokers.JokerFamily.MultiplicativeMult: return "Mult multiplicativo";
+                default: return "Cambio de regla";
+            }
+        }
+
         public static Color For(Sector sector)
         {
             switch (sector)

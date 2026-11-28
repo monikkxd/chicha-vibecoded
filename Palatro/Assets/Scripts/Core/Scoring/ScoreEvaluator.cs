@@ -53,16 +53,18 @@ namespace Palatro.Core.Scoring
             (ScoringPhase[])Enum.GetValues(typeof(ScoringPhase));
 
         /// <param name="jokers">Jokers en el orden de la barra, de izquierda a derecha.</param>
-        public static ScoreResult Evaluate(CVBoard board, Offer offer, IReadOnlyList<IScoringEffect> jokers = null)
+        /// <param name="random">Para los efectos con azar. Null = semilla fija.</param>
+        public static ScoreResult Evaluate(CVBoard board, Offer offer, IReadOnlyList<IScoringEffect> jokers = null,
+                                           Random random = null)
         {
-            var ctx = new ScoringContext(board, offer);
+            var ctx = new ScoringContext(board, offer, random);
             var systemEffects = SystemEffects(offer);
             jokers = jokers ?? Array.Empty<IScoringEffect>();
 
             foreach (var phase in Phases)
                 RunPhase(ctx, phase, systemEffects, jokers);
 
-            long points = (long)Math.Floor(ctx.Chips * ctx.Mult + 1e-9);
+            long points = ctx.RollNullified ? 0 : (long)Math.Floor(ctx.Chips * ctx.Mult + 1e-9);
             ctx.LogTotal(points);
             return new ScoreResult(ctx.Chips, ctx.Mult, points, ctx.MoneyEarned, ctx.Events.ToList());
         }

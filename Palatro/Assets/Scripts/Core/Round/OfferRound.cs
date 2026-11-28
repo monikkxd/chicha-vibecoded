@@ -22,10 +22,12 @@ namespace Palatro.Core
         readonly List<Card> hand = new List<Card>();
         readonly List<Card> discardPile = new List<Card>();
         readonly IReadOnlyList<IScoringEffect> jokers;
+        readonly Random scoringRng;
 
         public Offer Offer { get; }
         public CVBoard Board { get; } = new CVBoard();
         public IReadOnlyList<Card> Hand => hand;
+        public IReadOnlyList<IScoringEffect> Jokers => jokers;
         public IReadOnlyList<Card> DiscardPile => discardPile;
         public int DrawPileCount => drawPile.Count;
 
@@ -34,7 +36,8 @@ namespace Palatro.Core
         public int TotalRolls { get; }
         public int DiscardsLeft { get; private set; }
         public long Accumulated { get; private set; }
-        public int MoneyFromCombos { get; private set; }
+        /// <summary>¿Algún envío de esta oferta activó Reconversión? Se cobra una vez por oferta.</summary>
+        public bool ReconversionTriggered { get; private set; }
         public RoundState State { get; private set; } = RoundState.Playing;
 
         /// <summary>Resultado del último Enviar (null si aún no se ha enviado).</summary>
@@ -51,6 +54,7 @@ namespace Palatro.Core
             drawPile = deck.ToList();
             if (rng != null) Shuffle(drawPile, rng);
             this.jokers = jokers ?? Array.Empty<IScoringEffect>();
+            scoringRng = rng ?? new Random(0);
 
             TotalRolls = OfferRules.Rolls(offer);
             DiscardsLeft = OfferRules.Discards(offer);
@@ -120,17 +124,18 @@ namespace Palatro.Core
 
         /// <summary>
         /// Puntúa el CV entero, lo suma al acumulado y pasa a la siguiente tirada
-        /// (o termina la oferta, ganada o perdida).
+        /// (o termina la oferta, ganada o perdida). Dentro de una partida, llama a
+        /// RunState.Send en vez de a este, para que se cobre y se avance de oferta.
         /// </summary>
         public ScoreResult Send()
         {
             if (State != RoundState.Playing)
                 throw new InvalidOperationException("La oferta ya ha terminado.");
 
-            var result = ScoreEvaluator.Evaluate(Board, Offer, jokers);
+            var result = ScoreEvaluator.Evaluate(Board, Offer, jokers, scoringRng);
             LastResult = result;
             Accumulated += result.Points;
-            MoneyFromCombos += result.MoneyEarned;
+            ReconversionTriggered |= result.Fired(ComboIds.Reconversion);
 
             if (Accumulated >= Offer.MinScore)
                 State = RoundState.Won;

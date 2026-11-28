@@ -13,6 +13,8 @@ namespace Palatro.Core.Scoring
         /// <summary>Un combo que se cumplía pero la oferta lo anula. La animación puede tacharlo.</summary>
         Nullified,
         AddMoney,
+        /// <summary>La tirada entera puntúa 0 (Referencias Inventadas).</summary>
+        NullifyRoll,
         /// <summary>Último evento: fichas × mult.</summary>
         Total
     }
@@ -69,6 +71,7 @@ namespace Palatro.Core.Scoring
                 case ScoreOperation.MultiplyMult: op = $"×{v} mult"; break;
                 case ScoreOperation.AddMoney: op = $"+{v} €"; break;
                 case ScoreOperation.Nullified: op = "anulado"; break;
+                case ScoreOperation.NullifyRoll: op = "tirada anulada"; break;
                 case ScoreOperation.Total: op = $"= {v}"; break;
                 default: op = "regla"; break;
             }

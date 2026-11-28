@@ -19,55 +19,123 @@ namespace Palatro.Game.UI
     {
         static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
 
-        [Tooltip("Índice en OfferCatalog.Default de la oferta con la que se empieza (0-7).")]
-        [SerializeField] int offerIndex;
+        [Tooltip("Para depurar: oferta de OfferCatalog.Default por la que empieza la partida (0-7).")]
+        [UnityEngine.Serialization.FormerlySerializedAs("offerIndex")]
+        [SerializeField] int startOfferIndex;
 
         [Tooltip("Semilla para barajar. 0 = aleatoria en cada partida.")]
         [SerializeField] int seed;
 
-        OfferRound round;
+        RunState run;
+        OfferRound round => run.CurrentRound;
         readonly HashSet<Card> selected = new HashSet<Card>();
         readonly Dictionary<(Section, int), SlotView> slots = new Dictionary<(Section, int), SlotView>();
         SlotView pendingDrop;
 
         public RectTransform DragLayer { get; private set; }
 
-        /// <summary>Estado de la oferta en juego (solo lectura, para depurar y para tests).</summary>
+        /// <summary>Estado de la partida y de la oferta en juego (solo lectura, para depurar y para tests).</summary>
+        public RunState Run => run;
         public OfferRound Round => round;
 
         TextMeshProUGUI offerText, scoreText, rollText, logText, messageText, resultText;
         RectTransform handArea, resultPanel;
         UnityEngine.UI.Button sendButton, discardButton, nextButton, retryButton;
+        JokerBarView jokerBar;
+        ShopView shopView;
+        bool shopOpen;
+
+        // Paso 5: animación de puntuación y juice
+        Sfx sfx;
+        ScoreAnimator animator;
+        TextMeshProUGUI chipsValue, multValue;
+        RectTransform chipsBox, multBox, boardRoot, popupLayer, blocker;
+        readonly Dictionary<Section, RectTransform> headers = new Dictionary<Section, RectTransform>();
+
+        /// <summary>True mientras se anima una puntuación: la pantalla no acepta acciones.</summary>
+        public bool Busy => animator != null && animator.IsPlaying;
+
+        public void PlaySfx(int clip, float pitch = 1f) => sfx.Play(clip, pitch);
 
         // ------------------------------------------------------------------ ciclo de vida
 
         void Awake()
         {
             EnsureEventSystem();
+            sfx = new Sfx(gameObject);
             BuildUI();
-            StartOffer(offerIndex);
+            animator = new ScoreAnimator(this, new ScoreAnimator.Targets
+            {
+                PopupLayer = popupLayer,
+                ShakeRoot = boardRoot,
+                ChipsValue = chipsValue,
+                MultValue = multValue,
+                ChipsBox = chipsBox,
+                MultBox = multBox,
+                Resolve = ResolveTarget,
+                ShowAccumulated = ShowAccumulated,
+            }, sfx);
+            StartRun();
         }
 
-        void StartOffer(int index)
+        void StartRun()
         {
-            offerIndex = Mathf.Clamp(index, 0, OfferCatalog.Default.Count - 1);
             var rng = seed != 0 ? new System.Random(seed) : new System.Random();
-            round = new OfferRound(OfferCatalog.Default[offerIndex], StandardDeck.Create(), rng);
+            int start = Mathf.Clamp(startOfferIndex, 0, OfferCatalog.Default.Count - 1);
+            run = RunState.NewStandard(rng, start);
+            OnOfferStarted();
+        }
+
+        void OpenShop()
+        {
+            shopOpen = true;
+            shopView.ClearMessage();
+            Refresh();
+        }
+
+        void NextOffer()
+        {
+            shopOpen = false;
+            run.NextOffer();
+            OnOfferStarted();
+        }
+
+        void OnOfferStarted()
+        {
+            shopOpen = false;
             selected.Clear();
-            ShowMessage("Arrastra cartas de la mano a los huecos abiertos. Clic para marcar descartes.");
+            if (run.Notices.Count > 0)
+                ShowMessage(string.Join("\n", run.Notices), true);
+            else
+                ShowMessage("Arrastra cartas de la mano a los huecos abiertos. Clic para marcar descartes.");
             Refresh();
         }
 
         // ------------------------------------------------------------------ acciones
 
+        public void MoveJoker(int from, int to)
+        {
+            if (!run.TryMoveJoker(from, to, out var error)) ShowMessage(error, true);
+            Refresh();
+        }
+
+        public void RemoveJoker(int index)
+        {
+            if (!run.TryRemoveJoker(index, out var error)) ShowMessage(error, true);
+            Refresh();
+        }
+
         public void ToggleSelected(Card card)
         {
+            if (Busy) return;
             if (!selected.Remove(card)) selected.Add(card);
+            sfx.Play(Sfx.Click, selected.Contains(card) ? 1.2f : 0.9f);
             Refresh();
         }
 
         public void OnCardDragStarted(CardView view)
         {
+            sfx.Play(Sfx.Click, 0.8f);
             pendingDrop = null;
             RefreshSlots(view.Card);
         }
@@ -79,6 +147,11 @@ namespace Palatro.Game.UI
             var slot = pendingDrop;
             pendingDrop = null;
 
+            // La carta arrastrada vive en DragLayer, fuera de la mano y de los huecos, así que
+            // Refresh no la borraría: se quita aquí y Refresh pinta la carta donde toque.
+            UIFactory.ClearChildren(DragLayer);
+
+            bool placed = false;
             if (slot != null)
             {
                 if (slot.Section != view.Card.Section)
@@ -87,17 +160,43 @@ namespace Palatro.Game.UI
                 {
                     selected.Remove(view.Card);
                     ShowMessage("");
+                    placed = true;
                 }
                 else
                     ShowMessage(error, true);
             }
             Refresh();
+
+            if (placed)
+            {
+                StartCoroutine(Juice.Punch(slot.CardHolder, 0.15f, 0.18f));
+                sfx.Play(Sfx.Place);
+            }
+            else if (slot != null)
+                sfx.Play(Sfx.Error);
         }
 
         void Send()
         {
-            if (round.State != RoundState.Playing) return;
-            var result = round.Send();
+            if (Busy || run.Phase != RunPhase.InOffer) return;
+            var sentRound = round;
+            long before = sentRound.Accumulated;
+            // El Core ya lo ha resuelto todo (puntos, azar, cobro); la animación solo lo cuenta.
+            var result = run.Send();
+            StartCoroutine(AnimateSend(sentRound, result, before));
+        }
+
+        System.Collections.IEnumerator AnimateSend(OfferRound sentRound, ScoreResult result, long before)
+        {
+            blocker.gameObject.SetActive(true);
+            sendButton.interactable = false;
+            discardButton.interactable = false;
+            ShowMessage("<size=18>Clic para acelerar</size>");
+            logText.text = "<color=#888>Puntuando…</color>"; // el desglose se enseña al final, no antes
+
+            yield return animator.Play(result, before, sentRound.Accumulated, sentRound.State == RoundState.Won);
+
+            blocker.gameObject.SetActive(false);
             selected.RemoveWhere(c => !round.Hand.Contains(c));
             ShowMessage($"Has enviado el CV: {Format(result.Points)} puntos.");
             Refresh();
@@ -105,34 +204,66 @@ namespace Palatro.Game.UI
 
         void Discard()
         {
+            if (Busy) return;
             if (round.TryDiscard(selected.ToList(), out var error))
             {
                 selected.Clear();
                 ShowMessage("");
+                sfx.Play(Sfx.Place, 1.3f);
             }
             else
+            {
                 ShowMessage(error, true);
+                sfx.Play(Sfx.Error);
+            }
             Refresh();
         }
 
+        /// <summary>Dónde pasa cada evento del registro, para resaltarlo y sacar el texto flotante.</summary>
+        RectTransform ResolveTarget(ScoreEvent e)
+        {
+            for (int i = 0; i < run.Jokers.Count; i++)
+                if (run.Jokers[i].Id == e.SourceId) return jokerBar.CellAt(i);
+
+            if (e.Slot.HasValue && slots.TryGetValue((e.Slot.Value.Section, e.Slot.Value.Index), out var slot))
+            {
+                foreach (Transform child in slot.CardHolder)
+                    if (child.gameObject.activeSelf) return (RectTransform)child;
+                return (RectTransform)slot.transform;
+            }
+
+            if (e.SourceId == OfferModifierEffect.SourceId) return offerText.rectTransform;
+            if (e.Section.HasValue && headers.TryGetValue(e.Section.Value, out var header)) return header;
+            return null; // combos horizontales: sobre el contador de mult
+        }
+
+        void ShowAccumulated(long accumulated) =>
+            scoreText.text = $"<size=22>Acumulado / Nota mínima</size>\n<b>{Format(accumulated)}</b> / {Format(round.Offer.MinScore)}";
+
         // ------------------------------------------------------------------ pintar
 
-        void Refresh()
+        /// <summary>Repinta todo a partir del estado de la partida.</summary>
+        public void Refresh()
         {
+            jokerBar.Refresh(run);
+            shopView.Refresh(run, shopOpen && run.Phase == RunPhase.OfferCleared);
+
             var offer = round.Offer;
 
             string modifier = offer.Modifier == OfferModifier.None ? ""
                 : $"\n<color=#FFB35C>«{Names.Of(offer.Modifier)}»</color> <size=20>{Names.EffectOf(offer.Modifier)}</size>";
-            offerText.text = $"<b>{offer.Company}</b>  <size=22>oferta {offerIndex + 1}/{OfferCatalog.Default.Count}</size>\n" +
+            offerText.text = $"<b>{offer.Company}</b>  <size=22>oferta {run.OfferIndex + 1}/{run.Offers.Count}</size>\n" +
                              $"<size=24>Busca <b>{Names.Of(offer.RequestedSector)}</b> (sus cartas ×2 fichas)</size>{modifier}";
-            scoreText.text = $"<size=22>Acumulado / Nota mínima</size>\n<b>{Format(round.Accumulated)}</b> / {Format(offer.MinScore)}";
-            rollText.text = $"Tirada <b>{round.Roll}/{round.TotalRolls}</b>\n" +
+            ShowAccumulated(round.Accumulated);
+            if (round.LastResult != null) animator.ShowStatic(round.LastResult.Chips, round.LastResult.Mult);
+            else animator.ShowStatic(0, 0);
+            rollText.text = $"Tirada <b>{round.Roll}/{round.TotalRolls}</b>   <color=#FFD43B>{run.Money} €</color>\n" +
                             $"<size=24>Descartes {round.DiscardsLeft} · Mazo {round.DrawPileCount}</size>";
 
             RefreshSlots(null);
             RefreshHand();
 
-            bool playing = round.State == RoundState.Playing;
+            bool playing = run.Phase == RunPhase.InOffer;
             sendButton.interactable = playing;
             discardButton.interactable = playing && selected.Count > 0 && round.DiscardsLeft > 0;
             discardButton.SetLabel(selected.Count > 0 ? $"Descartar ({selected.Count})" : "Descartar");
@@ -143,11 +274,16 @@ namespace Palatro.Game.UI
 
         void RefreshSlots(Card dragging)
         {
-            var rules = ScoreEvaluator.PreviewRules(round.Board, round.Offer);
+            var rules = ScoreEvaluator.PreviewRules(round.Board, round.Offer, round.Jokers);
             foreach (var pair in slots)
             {
                 var (section, index) = pair.Key;
                 var view = pair.Value;
+                // El cuarto hueco solo existe con Fuente Arial 9.
+                bool exists = index < round.Board.SlotCount(section);
+                view.gameObject.SetActive(exists);
+                if (!exists) continue;
+
                 bool open = round.IsSlotOpen(section, index);
                 bool valid = dragging != null && dragging.Section == section && round.CheckPlace(dragging, index) == null;
                 view.SetState(open, rules.GetSlotMultiplier(section, index), index + 1, valid);
@@ -172,24 +308,43 @@ namespace Palatro.Game.UI
 
         void RefreshResult()
         {
-            bool over = round.State != RoundState.Playing;
-            resultPanel.gameObject.SetActive(over);
-            if (!over) return;
+            var phase = run.Phase;
+            bool show = phase != RunPhase.InOffer && !(phase == RunPhase.OfferCleared && shopOpen);
+            resultPanel.gameObject.SetActive(show);
+            if (!show) return;
 
             var offer = round.Offer;
-            if (round.State == RoundState.Won)
+            string score = $"{offer.Company}: {Format(round.Accumulated)} / {Format(offer.MinScore)}";
+            switch (phase)
             {
-                resultText.text = $"<size=56><b>¡Te cogen!</b></size>\n\n{offer.Company}: {Format(round.Accumulated)} / {Format(offer.MinScore)}\n" +
-                                  $"Tiradas sobrantes: {round.UnusedRolls}";
-                bool hasNext = offerIndex + 1 < OfferCatalog.Default.Count;
-                nextButton.gameObject.SetActive(true);
-                nextButton.SetLabel(hasNext ? "Siguiente oferta" : "Volver a empezar");
+                case RunPhase.OfferCleared:
+                    var next = run.Offers[run.OfferIndex + 1];
+                    resultText.text = $"<size=56><b>¡Te cogen!</b></size>\n{score}\n\n{PayoutText(run.LastPayout, run.Money)}\n\n" +
+                                      $"<size=24>Siguiente: <b>{next.Company}</b> · busca {Names.Of(next.RequestedSector)} · nota {Format(next.MinScore)}</size>";
+                    nextButton.SetLabel("Ir a la tienda");
+                    break;
+                case RunPhase.Victory:
+                    resultText.text = $"<size=56><b>¡Contrato indefinido!</b></size>\n{score}\n\n{PayoutText(run.LastPayout, run.Money)}\n\n" +
+                                      "Has superado las ocho ofertas.";
+                    break;
+                default:
+                    resultText.text = $"<size=56><b>Te quedas fuera del proceso</b></size>\n{score}\n\n" +
+                                      $"Llegaste a la oferta {run.OfferIndex + 1} de {run.Offers.Count} con {run.Money} €.";
+                    break;
             }
-            else
-            {
-                resultText.text = $"<size=56><b>Te quedas fuera del proceso</b></size>\n\n{offer.Company}: {Format(round.Accumulated)} / {Format(offer.MinScore)}";
-                nextButton.gameObject.SetActive(false);
-            }
+            nextButton.gameObject.SetActive(phase == RunPhase.OfferCleared);
+            retryButton.gameObject.SetActive(phase != RunPhase.OfferCleared);
+        }
+
+        static string PayoutText(Payout p, int money)
+        {
+            var sb = new StringBuilder("<size=28>");
+            sb.AppendLine($"Sueldo por superar la oferta: <color=#FFD43B>+{p.OfferReward} €</color>");
+            if (p.UnusedRolls > 0) sb.AppendLine($"Tiradas sin usar ({p.UnusedRolls}): <color=#FFD43B>+{p.UnusedRollsReward} €</color>");
+            if (p.ReconversionReward > 0) sb.AppendLine($"Reconversión: <color=#FFD43B>+{p.ReconversionReward} €</color>");
+            if (p.Interest > 0) sb.AppendLine($"Interés del paro: <color=#FFD43B>+{p.Interest} €</color>");
+            sb.Append($"<b>Total: {money} €</b></size>");
+            return sb.ToString();
         }
 
         static string BuildLog(ScoreResult result)
@@ -206,9 +361,10 @@ namespace Palatro.Game.UI
                     case ScoreOperation.MultiplyChips: sb.AppendLine($"<color=#6FB7FF>×{v} fichas</color>  {e.Label}"); break;
                     case ScoreOperation.AddMult: sb.AppendLine($"<color=#FF6F6F>+{v} mult</color>  {e.Label}"); break;
                     case ScoreOperation.MultiplyMult: sb.AppendLine($"<color=#FF6F6F>×{v} mult</color>  {e.Label}"); break;
-                    case ScoreOperation.AddMoney: sb.AppendLine($"<color=#FFD43B>+{v} €</color>  {e.Label}"); break;
+                    case ScoreOperation.AddMoney: sb.AppendLine($"<color=#FFD43B>+{v} €</color>  {e.Label} (se cobra al superar la oferta)"); break;
                     case ScoreOperation.Nullified: sb.AppendLine($"<color=#888><s>{e.Label}</s> (anulado)</color>"); break;
                     case ScoreOperation.RuleChange: sb.AppendLine($"<color=#FFB35C>{e.Label}</color>"); break;
+                    case ScoreOperation.NullifyRoll: sb.AppendLine($"<color=#FF4F4F><b>{e.Label}</b></color>"); break;
                     case ScoreOperation.Total:
                         sb.AppendLine();
                         sb.AppendLine($"<b>{e.ChipsAfter.ToString("0.##", Es)} × {e.MultAfter.ToString("0.##", Es)} = {Format((long)e.Value)}</b>");
@@ -226,11 +382,7 @@ namespace Palatro.Game.UI
 
         static string Format(long n) => n.ToString("N0", Es);
 
-        static void Clear(Transform parent)
-        {
-            for (int i = parent.childCount - 1; i >= 0; i--)
-                Destroy(parent.GetChild(i).gameObject);
-        }
+        static void Clear(Transform parent) => UIFactory.ClearChildren(parent);
 
         // ------------------------------------------------------------------ montaje
 
@@ -265,8 +417,13 @@ namespace Palatro.Game.UI
             rollText = UIFactory.Text(top, "Roll", "", 34, TextAlignmentOptions.Right);
             UIFactory.Size(rollText.rectTransform, flexWidth: 1);
 
+            // Barra de jokers, debajo de la barra superior
+            var jokerRow = UIFactory.Rect("JokerBar", root).Anchor(new Vector2(0, 1), new Vector2(1, 1), 20, -235, 20, 142);
+            jokerBar = new JokerBarView(jokerRow, this);
+
             // Tablero: tres columnas, una por sección
-            var board = UIFactory.Rect("Board", root).Anchor(Vector2.zero, new Vector2(0.72f, 1), 20, 340, 10, 145);
+            var board = UIFactory.Rect("Board", root).Anchor(Vector2.zero, new Vector2(0.72f, 1), 20, 340, 10, 250);
+            boardRoot = board;
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(board, 20);
             foreach (var section in CVBoard.Sections)
             {
@@ -276,7 +433,9 @@ namespace Palatro.Game.UI
                 var header = UIFactory.Text(column, "Header", Names.Of(section), 30);
                 header.fontStyle = FontStyles.Bold;
                 UIFactory.Size(header.rectTransform, height: 44, flexHeight: 0);
-                for (int i = 0; i < CVBoard.DefaultSlotsPerSection; i++)
+                headers[section] = header.rectTransform;
+                // Un hueco más de los normales, para Fuente Arial 9 (oculto si no hace falta).
+                for (int i = 0; i <= CVBoard.DefaultSlotsPerSection; i++)
                 {
                     var slot = SlotView.Create(column, section, i, this);
                     UIFactory.Size((RectTransform)slot.transform, flexHeight: 1);
@@ -284,8 +443,34 @@ namespace Palatro.Game.UI
                 }
             }
 
+            // Contador fichas × mult (lo que anima ScoreAnimator)
+            var scorePanel = UIFactory.Rect("ChipsTimesMult", root).Anchor(new Vector2(0.72f, 1), Vector2.one, 10, -370, 20, 250);
+            UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(scorePanel, 8);
+            chipsBox = UIFactory.Rect("ChipsBox", scorePanel);
+            UIFactory.Image(chipsBox, new Color32(0x1F, 0x5F, 0xB8, 0xFF));
+            UIFactory.Size(chipsBox, flexWidth: 1);
+            UIFactory.Text(chipsBox, "Label", "fichas", 18, TextAlignmentOptions.Top).rectTransform.Stretch(4, 0, 4, 6);
+            chipsValue = UIFactory.Text(chipsBox, "Value", "0", 48, TextAlignmentOptions.Bottom);
+            chipsValue.rectTransform.Stretch(6, 8, 6, 0);
+            chipsValue.fontStyle = FontStyles.Bold;
+            chipsValue.enableAutoSizing = true;
+            chipsValue.fontSizeMin = 20;
+            chipsValue.fontSizeMax = 48;
+            var times = UIFactory.Text(scorePanel, "Times", "×", 48);
+            UIFactory.Size(times.rectTransform, width: 40, flexWidth: 0);
+            multBox = UIFactory.Rect("MultBox", scorePanel);
+            UIFactory.Image(multBox, new Color32(0xB8, 0x2F, 0x2F, 0xFF));
+            UIFactory.Size(multBox, flexWidth: 1);
+            UIFactory.Text(multBox, "Label", "mult", 18, TextAlignmentOptions.Top).rectTransform.Stretch(4, 0, 4, 6);
+            multValue = UIFactory.Text(multBox, "Value", "0", 48, TextAlignmentOptions.Bottom);
+            multValue.rectTransform.Stretch(6, 8, 6, 0);
+            multValue.fontStyle = FontStyles.Bold;
+            multValue.enableAutoSizing = true;
+            multValue.fontSizeMin = 20;
+            multValue.fontSizeMax = 48;
+
             // Registro de la última puntuación
-            var logPanel = UIFactory.Rect("ScoreLog", root).Anchor(new Vector2(0.72f, 0), Vector2.one, 10, 340, 20, 145);
+            var logPanel = UIFactory.Rect("ScoreLog", root).Anchor(new Vector2(0.72f, 0), Vector2.one, 10, 340, 20, 382);
             UIFactory.Image(logPanel, Palette.Panel);
             var logTitle = UIFactory.Text(logPanel, "Title", "Última puntuación", 26, TextAlignmentOptions.Top);
             logTitle.rectTransform.Stretch(16, 0, 16, 12);
@@ -312,19 +497,32 @@ namespace Palatro.Game.UI
 
             DragLayer = UIFactory.Rect("DragLayer", root).Stretch();
 
+            // Tienda: ocupa todo menos la barra superior y la de jokers, que se ordena desde aquí.
+            var shopRoot = UIFactory.Rect("Shop", root).Stretch(0, 0, 0, 245);
+            shopView = new ShopView(shopRoot, this, NextOffer);
+            shopRoot.gameObject.SetActive(false);
+
             // Fin de oferta
             resultPanel = UIFactory.Rect("ResultPanel", root).Stretch();
             UIFactory.Image(resultPanel, new Color(0, 0, 0, 0.75f), raycast: true);
-            var box = UIFactory.Rect("Box", resultPanel).Anchor(new Vector2(0.3f, 0.3f), new Vector2(0.7f, 0.7f));
+            var box = UIFactory.Rect("Box", resultPanel).Anchor(new Vector2(0.28f, 0.18f), new Vector2(0.72f, 0.82f));
             UIFactory.Image(box, Palette.Panel);
             resultText = UIFactory.Text(box, "Text", "", 32);
             resultText.rectTransform.Stretch(30, 130, 30, 30);
             var buttons = UIFactory.Rect("Buttons", box).Anchor(Vector2.zero, new Vector2(1, 0), 30, 30, 30, -100);
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(buttons, 20);
-            retryButton = UIFactory.Button(buttons, "RetryButton", "Repetir oferta", Palette.Neutral, () => StartOffer(offerIndex));
-            nextButton = UIFactory.Button(buttons, "NextButton", "Siguiente oferta", Palette.Send,
-                () => StartOffer(offerIndex + 1 < OfferCatalog.Default.Count ? offerIndex + 1 : 0));
+            retryButton = UIFactory.Button(buttons, "RetryButton", "Nueva partida", Palette.Neutral, StartRun);
+            nextButton = UIFactory.Button(buttons, "NextButton", "Ir a la tienda", Palette.Send, OpenShop);
             resultPanel.gameObject.SetActive(false);
+
+            // Bloqueo durante la animación: no deja tocar nada y un clic la acelera.
+            blocker = UIFactory.Rect("ScoringBlocker", root).Stretch();
+            UIFactory.Image(blocker, new Color(0, 0, 0, 0), raycast: true);
+            blocker.gameObject.AddComponent<ClickCatcher>().OnClick = () => animator.SpeedUp();
+            blocker.gameObject.SetActive(false);
+
+            // Textos flotantes, por encima de todo y sin bloquear clics.
+            popupLayer = UIFactory.Rect("PopupLayer", root).Stretch();
         }
     }
 }

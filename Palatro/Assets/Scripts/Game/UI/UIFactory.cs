@@ -60,15 +60,26 @@ namespace Palatro.Game.UI
             return tmp;
         }
 
+        /// <summary>Desactiva y destruye los hijos. Desactivar primero hace que el layout los ignore ya.</summary>
+        public static void ClearChildren(Transform parent)
+        {
+            for (int i = parent.childCount - 1; i >= 0; i--)
+            {
+                var child = parent.GetChild(i).gameObject;
+                child.SetActive(false);
+                Object.Destroy(child);
+            }
+        }
+
         public static UnityEngine.UI.Button Button(RectTransform parent, string name, string label, Color color,
-                                                   UnityEngine.Events.UnityAction onClick)
+                                                   UnityEngine.Events.UnityAction onClick, float fontSize = 30)
         {
             var rt = Rect(name, parent);
             var img = Image(rt, color, raycast: true);
             var button = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
             button.targetGraphic = img;
             button.onClick.AddListener(onClick);
-            var text = Text(rt, "Label", label, 30);
+            var text = Text(rt, "Label", label, fontSize);
             text.rectTransform.Stretch(8, 4, 8, 4);
             text.fontStyle = FontStyles.Bold;
             return button;

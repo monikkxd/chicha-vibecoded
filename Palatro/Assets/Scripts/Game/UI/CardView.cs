@@ -10,8 +10,10 @@ namespace Palatro.Game.UI
     /// no decide nada. Las de la mano se arrastran y se seleccionan con clic.
     /// </summary>
     public sealed class CardView : MonoBehaviour,
-        IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler
+        IBeginDragHandler, IDragHandler, IEndDragHandler, IPointerClickHandler,
+        IPointerEnterHandler, IPointerExitHandler
     {
+        const float HoverScale = 1.06f;
         public Card Card { get; private set; }
         public bool InHand { get; private set; }
 
@@ -65,8 +67,9 @@ namespace Palatro.Game.UI
 
         public void OnBeginDrag(PointerEventData eventData)
         {
-            if (!InHand) return;
+            if (!InHand || screen.Busy) return;
             dragging = true;
+            transform.localScale = Vector3.one * 1.1f; // la carta "se levanta" al cogerla
             group.blocksRaycasts = false; // para que el hueco de debajo reciba el OnDrop
 
             var rt = (RectTransform)transform;
@@ -93,6 +96,16 @@ namespace Palatro.Game.UI
         public void OnPointerClick(PointerEventData eventData)
         {
             if (InHand && !eventData.dragging) screen.ToggleSelected(Card);
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (InHand && !dragging && !screen.Busy) transform.localScale = Vector3.one * HoverScale;
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            if (!dragging) transform.localScale = Vector3.one;
         }
 
         void MoveTo(PointerEventData eventData)
