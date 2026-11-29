@@ -19,9 +19,8 @@ namespace Palatro.Game.UI
     {
         static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
 
-        [Tooltip("Para depurar: oferta de OfferCatalog.Default por la que empieza la partida (0-7).")]
-        [UnityEngine.Serialization.FormerlySerializedAs("offerIndex")]
-        [SerializeField] int startOfferIndex;
+        [Tooltip("Para depurar: tanda por la que empieza la partida (1 = la normal).")]
+        [SerializeField] int startAnte = 1;
 
         [Tooltip("Semilla para barajar. 0 = aleatoria en cada partida.")]
         [SerializeField] int seed;
@@ -43,6 +42,7 @@ namespace Palatro.Game.UI
         UnityEngine.UI.Button sendButton, discardButton, nextButton, retryButton;
         JokerBarView jokerBar;
         ShopView shopView;
+        OfferSelectView selectView;
         bool shopOpen;
 
         // Paso 5: animación de puntuación y juice
@@ -81,9 +81,39 @@ namespace Palatro.Game.UI
         void StartRun()
         {
             var rng = seed != 0 ? new System.Random(seed) : new System.Random();
-            int start = Mathf.Clamp(startOfferIndex, 0, OfferCatalog.Default.Count - 1);
-            run = RunState.NewStandard(rng, start);
+            run = RunState.NewStandard(rng, Mathf.Max(1, startAnte));
+            ShowChoosing("");
+        }
+
+        /// <summary>Vuelve a la pantalla de la tanda (al empezar, tras la tienda o tras saltar).</summary>
+        void ShowChoosing(string message)
+        {
+            shopOpen = false;
+            selected.Clear();
+            if (run.Ante > 1) Settings.RecordAnte(run.Ante); // llegar a la tanda 1 no tiene mérito
+            selectView.ShowMessage(message);
+            Refresh();
+        }
+
+        void PlayOffer()
+        {
+            if (run.Phase != RunPhase.ChoosingOffer) return;
+            sfx.Play(Sfx.Place, 0.9f);
+            run.PlayCurrent();
             OnOfferStarted();
+        }
+
+        void SkipOffer()
+        {
+            if (!run.CanSkip) return;
+            var reward = run.Skip();
+            sfx.Play(Sfx.Money);
+            string text = reward.Joker == null
+                ? $"Te saltas la oferta y te llevas {reward.Money} €."
+                : reward.Equipped
+                    ? $"Te saltas la oferta y te llevas el certificado «{reward.Joker.Name}»."
+                    : $"No te cabe «{reward.Joker.Name}»: te llevas {reward.Money} € en su lugar.";
+            ShowChoosing(text);
         }
 
         void OpenShop()
@@ -93,11 +123,11 @@ namespace Palatro.Game.UI
             Refresh();
         }
 
+        /// <summary>Botón "Siguiente oferta" de la tienda: vuelve a la tanda.</summary>
         void NextOffer()
         {
-            shopOpen = false;
-            run.NextOffer();
-            OnOfferStarted();
+            run.LeaveShop();
+            ShowChoosing("");
         }
 
         void OnOfferStarted()
@@ -246,13 +276,28 @@ namespace Palatro.Game.UI
         public void Refresh()
         {
             jokerBar.Refresh(run);
+            bool choosing = run.Phase == RunPhase.ChoosingOffer;
+            selectView.Refresh(run, choosing);
             shopView.Refresh(run, shopOpen && run.Phase == RunPhase.OfferCleared);
+
+            if (choosing || round == null)
+            {
+                // Pantalla de la tanda: la barra de arriba resume la partida.
+                offerText.text = $"<b>Tanda {run.Ante}</b>\n<size=24>Elige tu próxima oferta</size>";
+                string record = Settings.BestAnte > 0 ? $"Récord: tanda {Settings.BestAnte}" : "Primera partida";
+                scoreText.text = $"<size=22>Ofertas superadas: {run.OffersCleared}</size>\n<size=30>{record}</size>";
+                rollText.text = $"<color=#FFD43B>{run.Money} €</color>\n<size=24>Mazo: {run.Deck.Count} cartas</size>";
+                sendButton.interactable = false;
+                discardButton.interactable = false;
+                RefreshResult();
+                return;
+            }
 
             var offer = round.Offer;
 
             string modifier = offer.Modifier == OfferModifier.None ? ""
                 : $"\n<color=#FFB35C>«{Names.Of(offer.Modifier)}»</color> <size=20>{Names.EffectOf(offer.Modifier)}</size>";
-            offerText.text = $"<b>{offer.Company}</b>  <size=22>oferta {run.OfferIndex + 1}/{run.Offers.Count}</size>\n" +
+            offerText.text = $"<b>{offer.Company}</b>  <size=22>tanda {offer.Ante} · {Names.Of(offer.Tier).ToLowerInvariant()}</size>\n" +
                              $"<size=24>Busca <b>{Names.Of(offer.RequestedSector)}</b> (sus cartas ×2 fichas)</size>{modifier}";
             ShowAccumulated(round.Accumulated);
             if (round.LastResult != null) animator.ShowStatic(round.LastResult.Chips, round.LastResult.Mult);
@@ -309,7 +354,7 @@ namespace Palatro.Game.UI
         void RefreshResult()
         {
             var phase = run.Phase;
-            bool show = phase != RunPhase.InOffer && !(phase == RunPhase.OfferCleared && shopOpen);
+            bool show = phase == RunPhase.Defeat || (phase == RunPhase.OfferCleared && !shopOpen);
             resultPanel.gameObject.SetActive(show);
             if (!show) return;
 
@@ -318,18 +363,19 @@ namespace Palatro.Game.UI
             switch (phase)
             {
                 case RunPhase.OfferCleared:
-                    var next = run.Offers[run.OfferIndex + 1];
+                    string next = run.CurrentTier == OfferTier.Boss
+                        ? $"Has tumbado al jefe: siguiente, la <b>tanda {run.Ante + 1}</b>"
+                        : $"Siguiente: <b>{run.AnteOffers[run.TierIndex + 1].Company}</b> ({Names.Of((OfferTier)(run.TierIndex + 1)).ToLowerInvariant()})";
                     resultText.text = $"<size=56><b>¡Te cogen!</b></size>\n{score}\n\n{PayoutText(run.LastPayout, run.Money)}\n\n" +
-                                      $"<size=24>Siguiente: <b>{next.Company}</b> · busca {Names.Of(next.RequestedSector)} · nota {Format(next.MinScore)}</size>";
+                                      $"<size=24>{next}</size>";
                     nextButton.SetLabel("Ir a la tienda");
                     break;
-                case RunPhase.Victory:
-                    resultText.text = $"<size=56><b>¡Contrato indefinido!</b></size>\n{score}\n\n{PayoutText(run.LastPayout, run.Money)}\n\n" +
-                                      "Has superado las ocho ofertas.";
-                    break;
                 default:
+                    bool newRecord = Settings.RecordAnte(run.Ante);
+                    string record = newRecord ? "<color=#FFD43B>¡Récord nuevo!</color>" : $"Récord: tanda {Settings.BestAnte}";
                     resultText.text = $"<size=56><b>Te quedas fuera del proceso</b></size>\n{score}\n\n" +
-                                      $"Llegaste a la oferta {run.OfferIndex + 1} de {run.Offers.Count} con {run.Money} €.";
+                                      $"Llegaste a la tanda {run.Ante} ({Names.Of(offer.Tier).ToLowerInvariant()}) " +
+                                      $"con {run.OffersCleared} ofertas superadas y {run.Money} €.\n{record}";
                     break;
             }
             nextButton.gameObject.SetActive(phase == RunPhase.OfferCleared);
@@ -497,6 +543,10 @@ namespace Palatro.Game.UI
             DragLayer = UIFactory.Rect("DragLayer", root).Stretch();
 
             // Tienda: ocupa todo menos la barra superior y la de jokers, que se ordena desde aquí.
+            // Pantalla de la tanda: igual que la tienda, debajo de la barra de jokers.
+            var selectRoot = UIFactory.Rect("AnteSelect", root).Stretch(0, 0, 0, 245);
+            selectView = new OfferSelectView(selectRoot, PlayOffer, SkipOffer);
+
             var shopRoot = UIFactory.Rect("Shop", root).Stretch(0, 0, 0, 245);
             shopView = new ShopView(shopRoot, this, NextOffer);
             shopRoot.gameObject.SetActive(false);

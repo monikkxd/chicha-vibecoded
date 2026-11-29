@@ -12,12 +12,20 @@ namespace Palatro.Core.Tests
         static RunState ClearedRun(int money, params Offer[] offers)
         {
             if (offers.Length == 0) offers = new[] { Easy("A"), Easy("B"), Easy("C") };
-            var run = new RunState(offers, StandardDeck.Create(), new System.Random(7), money);
+            var run = new RunState(StandardDeck.Create(), new System.Random(7), new FixedOffers(offers), money);
+            run.PlayCurrent();
             var round = run.CurrentRound;
             round.TryPlace(round.Hand.First(c => round.CheckPlace(c, 0) == null), 0, out _);
             run.Send();
             Assert.AreEqual(RunPhase.OfferCleared, run.Phase);
             return run;
+        }
+
+        /// <summary>Sale de la tienda y empieza la siguiente oferta de la tanda.</summary>
+        static void NextOffer(RunState run)
+        {
+            run.LeaveShop();
+            run.PlayCurrent();
         }
 
         [Test]
@@ -26,17 +34,7 @@ namespace Palatro.Core.Tests
             var run = ClearedRun(0);
             Assert.IsNotNull(run.Shop);
             Assert.AreEqual(Shop.ItemCount, run.Shop.Items.Count);
-            run.NextOffer();
-            Assert.IsNull(run.Shop);
-        }
-
-        [Test]
-        public void NoShopAfterTheLastOffer()
-        {
-            var run = new RunState(new[] { Easy() }, StandardDeck.Create(), null);
-            run.CurrentRound.TryPlace(run.CurrentRound.Hand[0], 0, out _);
-            run.Send();
-            Assert.AreEqual(RunPhase.Victory, run.Phase);
+            run.LeaveShop();
             Assert.IsNull(run.Shop);
         }
 
@@ -105,7 +103,7 @@ namespace Palatro.Core.Tests
             Assert.IsTrue(run.Shop.TryBuy(item, null, out _));
             Assert.AreEqual(49, run.Deck.Count);
 
-            run.NextOffer();
+            NextOffer(run);
             Assert.AreEqual(49, run.CurrentRound.Hand.Count + run.CurrentRound.DrawPileCount);
         }
 
@@ -176,7 +174,7 @@ namespace Palatro.Core.Tests
             Assert.IsTrue(run.TryRemoveJoker(0, out _));
             Assert.AreEqual(LinkedInPremium.JokerId, run.Jokers.Single().Id);
 
-            run.NextOffer();
+            NextOffer(run);
             Assert.IsFalse(run.TryRemoveJoker(0, out _));
         }
 
@@ -185,7 +183,7 @@ namespace Palatro.Core.Tests
         {
             var run = ClearedRun(0);
             run.AddJoker(new LinkedInPremium());
-            run.NextOffer();
+            NextOffer(run);
             var round = run.CurrentRound;
             round.TryPlace(round.Hand.First(c => round.CheckPlace(c, 0) == null), 0, out _);
             var result = run.Send();
@@ -197,7 +195,7 @@ namespace Palatro.Core.Tests
         {
             var run = ClearedRun(0, Easy("A", Sector.Sales), Easy("B", Sector.Technology));
             run.AddJoker(new NativeEnglish());
-            run.NextOffer();
+            NextOffer(run);
             Assert.AreEqual(0, run.Jokers.Count);
             Assert.AreEqual(1, run.Notices.Count);
         }
@@ -208,7 +206,7 @@ namespace Palatro.Core.Tests
             var run = ClearedRun(0);
             var erasmus = new ErasmusPrague();
             run.AddJoker(erasmus);
-            run.NextOffer();
+            NextOffer(run);
             var round = run.CurrentRound;
             round.TryPlace(round.Hand.First(c => round.CheckPlace(c, 0) == null), 0, out _);
             run.Send();
@@ -220,7 +218,7 @@ namespace Palatro.Core.Tests
         {
             var run = ClearedRun(0);
             run.AddJoker(new FontArial9(Section.Experience));
-            run.NextOffer();
+            NextOffer(run);
             Assert.AreEqual(4, run.CurrentRound.Board.SlotCount(Section.Experience));
         }
     }

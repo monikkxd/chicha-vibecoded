@@ -8,29 +8,58 @@ namespace Palatro.Core
 {
     public enum RunPhase
     {
+        /// <summary>Pantalla de la tanda: jugar la siguiente oferta o saltarla.</summary>
+        ChoosingOffer,
         /// <summary>Jugando una oferta.</summary>
         InOffer,
-        /// <summary>Oferta superada y cobrada; la tienda está abierta hasta pasar a la siguiente.</summary>
+        /// <summary>Oferta superada y cobrada; la tienda está abierta.</summary>
         OfferCleared,
-        /// <summary>Superada la última oferta.</summary>
-        Victory,
         /// <summary>Una oferta terminó por debajo de la nota. Fin de la partida.</summary>
         Defeat
     }
 
+    public enum OfferStatus
+    {
+        Upcoming,
+        Current,
+        Cleared,
+        Skipped
+    }
+
+    /// <summary>Lo que se gana al saltar una oferta: un certificado, o su precio si no cabe.</summary>
+    public sealed class SkipReward
+    {
+        public Joker Joker { get; }
+        /// <summary>True si el joker se ha equipado; false si se ha cobrado su precio por no caber.</summary>
+        public bool Equipped { get; }
+        public int Money { get; }
+
+        public SkipReward(Joker joker, bool equipped, int money)
+        {
+            Joker = joker;
+            Equipped = equipped;
+            Money = money;
+        }
+    }
+
     /// <summary>
-    /// Una partida: la tanda de ofertas, el mazo del jugador (persiste entre ofertas),
-    /// el dinero, los jokers y la tienda. C# puro.
+    /// Una partida sin fin: tandas de tres ofertas (pocha, tocha y jefe) en orden fijo.
+    /// Antes de cada una se elige jugarla o saltarla (salvo el jefe). El mazo, el dinero
+    /// y los jokers se mantienen entre ofertas. C# puro.
     /// </summary>
     public sealed class RunState
     {
         public const int MaxJokers = 5;
 
+        /// <summary>Si al saltar ya no queda ningún joker por conseguir, se cobra esto.</summary>
+        public const int SkipFallbackMoney = 5;
+
         readonly Random rng;
+        readonly IOfferSource source;
         readonly List<Joker> jokers = new List<Joker>();
         readonly List<string> notices = new List<string>();
-
-        public IReadOnlyList<Offer> Offers { get; }
+        readonly OfferStatus[] statuses = new OfferStatus[OfferGenerator.OffersPerAnte];
+        IReadOnlyList<Offer> anteOffers;
 
         /// <summary>El mazo del jugador. Cada oferta se juega con una copia barajada.</summary>
         public List<Card> Deck { get; }
@@ -38,11 +67,24 @@ namespace Palatro.Core
         /// <summary>Jokers equipados, en el orden de la barra: se disparan de izquierda a derecha.</summary>
         public IReadOnlyList<Joker> Jokers => jokers;
 
-        public int OfferIndex { get; private set; }
-        public Offer CurrentOffer => Offers[OfferIndex];
+        /// <summary>Tanda actual, empezando en 1. No tiene fin.</summary>
+        public int Ante { get; private set; }
+
+        /// <summary>Las tres ofertas de la tanda actual: pocha, tocha y jefe.</summary>
+        public IReadOnlyList<Offer> AnteOffers => anteOffers;
+        public IReadOnlyList<OfferStatus> AnteStatuses => statuses;
+
+        /// <summary>Posición de la oferta actual en la tanda (0 pocha, 1 tocha, 2 jefe).</summary>
+        public int TierIndex { get; private set; }
+        public OfferTier CurrentTier => (OfferTier)TierIndex;
+        public Offer CurrentOffer => anteOffers[TierIndex];
+
+        /// <summary>La última oferta jugada (sigue ahí en la tienda y tras perder). Null antes de la primera.</summary>
         public OfferRound CurrentRound { get; private set; }
+
         public int Money { get; private set; }
-        public RunPhase Phase { get; private set; } = RunPhase.InOffer;
+        public int OffersCleared { get; private set; }
+        public RunPhase Phase { get; private set; } = RunPhase.ChoosingOffer;
 
         /// <summary>Lo cobrado en la última oferta superada (null si aún no hay).</summary>
         public Payout LastPayout { get; private set; }
@@ -53,29 +95,66 @@ namespace Palatro.Core
         /// <summary>Avisos de lo que pasó al empezar la oferta actual (jokers destruidos...).</summary>
         public IReadOnlyList<string> Notices => notices;
 
-        public bool IsLastOffer => OfferIndex == Offers.Count - 1;
+        public bool CanSkip => Phase == RunPhase.ChoosingOffer && CurrentTier != OfferTier.Boss;
 
-        /// <param name="rng">Para barajar, la tienda y el azar de los jokers. Con null se roba en orden (tests).</param>
-        /// <param name="startIndex">Oferta por la que empezar (para depurar).</param>
-        public RunState(IReadOnlyList<Offer> offers, IEnumerable<Card> deck, Random rng,
-                        int startingMoney = Economy.StartingMoney, int startIndex = 0)
+        /// <param name="rng">Para barajar, la tienda, las tandas y el azar. Con null se roba en orden (tests).</param>
+        /// <param name="source">De dónde salen las ofertas. Null = tandas generadas sin fin.</param>
+        /// <param name="startAnte">Tanda por la que empezar (para depurar).</param>
+        public RunState(IEnumerable<Card> deck, Random rng, IOfferSource source = null,
+                        int startingMoney = Economy.StartingMoney, int startAnte = 1)
         {
-            if (offers == null || offers.Count == 0) throw new ArgumentException("Hace falta al menos una oferta.", nameof(offers));
-            if (startIndex < 0 || startIndex >= offers.Count) throw new ArgumentOutOfRangeException(nameof(startIndex));
-
-            Offers = offers;
+            if (startAnte < 1) throw new ArgumentOutOfRangeException(nameof(startAnte));
             Deck = deck.ToList();
             this.rng = rng;
+            this.source = source ?? new OfferGenerator();
             Money = startingMoney;
-            OfferIndex = startIndex;
+            StartAnte(startAnte, OfferModifier.None);
+        }
+
+        /// <summary>Partida estándar: mazo de 48 cartas y tandas generadas.</summary>
+        public static RunState NewStandard(Random rng, int startAnte = 1) =>
+            new RunState(StandardDeck.Create(), rng, startAnte: startAnte);
+
+        // ------------------------------------------------------------------ elegir oferta
+
+        /// <summary>Empieza la oferta actual de la tanda.</summary>
+        public void PlayCurrent()
+        {
+            if (Phase != RunPhase.ChoosingOffer)
+                throw new InvalidOperationException("Ahora no se puede empezar una oferta.");
             StartCurrentOffer();
         }
 
-        /// <summary>Partida estándar del MVP: 48 cartas y las 8 ofertas.</summary>
-        public static RunState NewStandard(Random rng, int startIndex = 0) =>
-            new RunState(OfferCatalog.Default, StandardDeck.Create(), rng, startIndex: startIndex);
+        /// <summary>
+        /// Salta la pocha o la tocha a cambio de un certificado gratis: se equipa si hay ranura;
+        /// si no, se cobra su precio. Sin sueldo ni tienda de esa oferta.
+        /// </summary>
+        public SkipReward Skip()
+        {
+            if (!CanSkip) throw new InvalidOperationException("Esta oferta no se puede saltar.");
 
-        /// <summary>Envía el CV de la oferta actual y resuelve cobro, victoria o derrota.</summary>
+            var joker = JokerCatalog.RandomAvailable(jokers.Select(j => j.Id), rng);
+            SkipReward reward;
+            if (joker != null && jokers.Count < MaxJokers)
+            {
+                jokers.Add(joker);
+                reward = new SkipReward(joker, true, 0);
+            }
+            else
+            {
+                int money = joker != null ? joker.Price : SkipFallbackMoney;
+                Money += money;
+                reward = new SkipReward(joker, false, money);
+            }
+
+            statuses[TierIndex] = OfferStatus.Skipped;
+            Advance();
+            return reward;
+        }
+
+        // ------------------------------------------------------------------ jugar
+
+        /// <summary>Envía el CV de la oferta actual y resuelve cobro o derrota.</summary>
         public ScoreResult Send()
         {
             if (Phase != RunPhase.InOffer)
@@ -88,13 +167,10 @@ namespace Palatro.Core
                     foreach (var joker in jokers) joker.OnOfferCleared();
                     LastPayout = Economy.For(CurrentRound, Money);
                     Money += LastPayout.Total;
-                    if (IsLastOffer)
-                        Phase = RunPhase.Victory;
-                    else
-                    {
-                        Phase = RunPhase.OfferCleared;
-                        Shop = new Shop(this, rng);
-                    }
+                    OffersCleared++;
+                    statuses[TierIndex] = OfferStatus.Cleared;
+                    Phase = RunPhase.OfferCleared;
+                    Shop = new Shop(this, rng);
                     break;
                 case RoundState.Lost:
                     Phase = RunPhase.Defeat;
@@ -103,14 +179,13 @@ namespace Palatro.Core
             return result;
         }
 
-        /// <summary>Cierra la tienda y pasa a la siguiente oferta.</summary>
-        public void NextOffer()
+        /// <summary>Cierra la tienda y vuelve a la pantalla de la tanda (o de la siguiente).</summary>
+        public void LeaveShop()
         {
             if (Phase != RunPhase.OfferCleared)
-                throw new InvalidOperationException("Solo se avanza tras superar una oferta.");
+                throw new InvalidOperationException("Solo se sale de la tienda tras superar una oferta.");
             Shop = null;
-            OfferIndex++;
-            StartCurrentOffer();
+            Advance();
         }
 
         /// <summary>Gasta dinero. Devuelve false si no llega.</summary>
@@ -155,11 +230,38 @@ namespace Palatro.Core
 
         string CheckBarEditable(int index)
         {
-            // Decisión provisional: la barra solo se toca en la tienda, para que el orden
-            // con el que se juega una oferta sea el mismo en todas sus tiradas.
-            if (Phase != RunPhase.OfferCleared) return "La barra de jokers solo se puede ordenar en la tienda.";
+            // La barra no se toca durante una oferta, para que el orden sea el mismo en todas sus tiradas.
+            if (Phase != RunPhase.OfferCleared && Phase != RunPhase.ChoosingOffer)
+                return "La barra de jokers solo se puede ordenar entre ofertas.";
             if (index < 0 || index >= jokers.Count) return "No hay ningún joker ahí.";
             return null;
+        }
+
+        // ------------------------------------------------------------------ interno
+
+        /// <summary>Pasa a la siguiente oferta de la tanda o, tras el jefe, a la tanda siguiente.</summary>
+        void Advance()
+        {
+            if (TierIndex + 1 < OfferGenerator.OffersPerAnte)
+            {
+                TierIndex++;
+                statuses[TierIndex] = OfferStatus.Current;
+            }
+            else
+            {
+                StartAnte(Ante + 1, anteOffers[OfferGenerator.OffersPerAnte - 1].Modifier);
+            }
+            Phase = RunPhase.ChoosingOffer;
+        }
+
+        void StartAnte(int ante, OfferModifier previousBoss)
+        {
+            Ante = ante;
+            anteOffers = source.CreateAnte(ante, rng, previousBoss);
+            for (int i = 0; i < statuses.Length; i++) statuses[i] = OfferStatus.Upcoming;
+            TierIndex = 0;
+            statuses[0] = OfferStatus.Current;
+            Phase = RunPhase.ChoosingOffer;
         }
 
         void StartCurrentOffer()

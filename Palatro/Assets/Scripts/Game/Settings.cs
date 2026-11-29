@@ -11,6 +11,19 @@ namespace Palatro.Game
         const string VolumeKey = "palatro.volume";
         const string FullscreenKey = "palatro.fullscreen";
         const string FastScoringKey = "palatro.fastScoring";
+        const string BestAnteKey = "palatro.bestAnte";
+
+        /// <summary>Tanda más alta alcanzada en cualquier partida (0 = ninguna aún).</summary>
+        public static int BestAnte => PlayerPrefs.GetInt(BestAnteKey, 0);
+
+        /// <summary>Guarda la tanda si supera el récord. Devuelve true si es récord nuevo.</summary>
+        public static bool RecordAnte(int ante)
+        {
+            if (ante <= BestAnte) return false;
+            PlayerPrefs.SetInt(BestAnteKey, ante);
+            PlayerPrefs.Save();
+            return true;
+        }
 
         /// <summary>Volumen general de 0 a 1.</summary>
         public static float Volume

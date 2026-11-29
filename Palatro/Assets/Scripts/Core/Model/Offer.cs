@@ -22,9 +22,25 @@ namespace Palatro.Core
         WeAreAFamily,
     }
 
+    /// <summary>Puesto de la oferta dentro de su tanda.</summary>
+    public enum OfferTier
+    {
+        /// <summary>La empresa "pocha": la más fácil de la tanda. Se puede saltar.</summary>
+        Small = 0,
+        /// <summary>La empresa "tocha". Se puede saltar.</summary>
+        Big = 1,
+        /// <summary>El jefe de la tanda: oferta trampa con modificador. No se puede saltar.</summary>
+        Boss = 2
+    }
+
     /// <summary>Una oferta de trabajo (la "ciega").</summary>
     public sealed class Offer
     {
+        public OfferTier Tier { get; }
+
+        /// <summary>Tanda a la que pertenece (empieza en 1).</summary>
+        public int Ante { get; }
+
         /// <summary>Las cartas del sector pedido valen ×2 fichas.</summary>
         public const double RequestedSectorBonus = 2.0;
 
@@ -40,13 +56,16 @@ namespace Palatro.Core
         public int RequiredEducationChips { get; }
 
         public Offer(string company, Sector requestedSector, long minScore,
-                     OfferModifier modifier = OfferModifier.None, int requiredEducationChips = 0)
+                     OfferModifier modifier = OfferModifier.None, int requiredEducationChips = 0,
+                     OfferTier tier = OfferTier.Small, int ante = 1)
         {
             Company = company ?? throw new ArgumentNullException(nameof(company));
             RequestedSector = requestedSector;
             MinScore = minScore;
             Modifier = modifier;
             RequiredEducationChips = requiredEducationChips;
+            Tier = tier;
+            Ante = ante;
         }
 
         public override string ToString() => $"{Company} ({Names.Of(RequestedSector)}, {MinScore})";

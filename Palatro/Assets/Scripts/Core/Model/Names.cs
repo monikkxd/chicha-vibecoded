@@ -13,6 +13,16 @@ namespace Palatro.Core
             }
         }
 
+        public static string Of(OfferTier tier)
+        {
+            switch (tier)
+            {
+                case OfferTier.Small: return "Empresa pocha";
+                case OfferTier.Big: return "Empresa tocha";
+                default: return "Jefe de la tanda";
+            }
+        }
+
         public static string Of(OfferModifier modifier)
         {
             switch (modifier)

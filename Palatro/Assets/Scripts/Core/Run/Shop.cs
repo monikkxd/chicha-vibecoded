@@ -189,11 +189,11 @@ namespace Palatro.Core
             int roll = rng.Next(100);
             if (roll < 40)
             {
-                var available = JokerCatalog.AllIds
-                    .Where(id => run.Jokers.All(j => j.Id != id) && items.All(it => it.Joker?.Id != id))
-                    .ToList();
-                if (available.Count > 0)
-                    return ShopItem.Certificate(JokerCatalog.Create(available[rng.Next(available.Count)], rng));
+                var excluded = run.Jokers.Select(j => j.Id)
+                    .Concat(items.Where(it => it.Joker != null).Select(it => it.Joker.Id));
+                var joker = JokerCatalog.RandomAvailable(excluded, rng);
+                if (joker != null)
+                    return ShopItem.Certificate(joker);
                 roll = 40 + rng.Next(60); // no quedan jokers: otro tipo
             }
             if (roll < 65)

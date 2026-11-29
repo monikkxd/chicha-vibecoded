@@ -15,6 +15,15 @@ namespace Palatro.Core.Jokers
             FontArial9.JokerId, MadeUpReferences.JokerId, ReinventMyself.JokerId, ProactiveAndResolutive.JokerId,
         };
 
+        /// <summary>Un joker al azar cuyo id no esté en <paramref name="excludedIds"/>, o null si no queda ninguno.</summary>
+        public static Joker RandomAvailable(IEnumerable<string> excludedIds, Random rng)
+        {
+            rng = rng ?? new Random(0);
+            var excluded = new HashSet<string>(excludedIds);
+            var available = AllIds.Where(id => !excluded.Contains(id)).ToList();
+            return available.Count == 0 ? null : Create(available[rng.Next(available.Count)], rng);
+        }
+
         /// <param name="rng">Solo lo usa Fuente Arial 9, para sortear su sección.</param>
         public static Joker Create(string id, Random rng)
         {

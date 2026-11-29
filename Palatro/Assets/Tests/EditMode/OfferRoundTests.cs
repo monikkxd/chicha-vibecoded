@@ -174,12 +174,5 @@ namespace Palatro.Core.Tests
             Assert.IsFalse(round.TryPlace(round.Hand[0], 0, out _));
             Assert.IsTrue(round.TryPlace(round.Hand[1], 0, out _));
         }
-
-        [Test]
-        public void Catalog_HasEightOffers_WithTwoTraps()
-        {
-            Assert.AreEqual(8, OfferCatalog.Default.Count);
-            Assert.AreEqual(2, OfferCatalog.Default.Count(o => o.Modifier != OfferModifier.None));
-        }
     }
 }

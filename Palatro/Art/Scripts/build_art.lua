@@ -604,6 +604,7 @@ local FONT57 = {
   C = { ".####", "#....", "#....", "#....", "#....", "#....", ".####" },
   N = { "#...#", "##..#", "#.#.#", "#.#.#", "#..##", "#...#", "#...#" },
   D = { "####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####." },
+  S = { ".####", "#....", "#....", ".###.", "....#", "....#", "####." },
 }
 
 -- Fuente 3x5 para el sello.
@@ -680,16 +681,15 @@ do
   save(spr, "logo_palatro")
 end
 
--- Sello "CONTRATADO": doble marco con huecos de tinta, como un tampón de verdad.
--- Las letras van enteras para que se lean.
-do
-  local mask, tw, th = textMask("CONTRATADO", FONT57, 5, 7, 1, 1)
+-- Sello de tampón: doble marco con huecos de tinta. Las letras van enteras para que se lean.
+local function stamp(text, color, name, seed)
+  local mask, tw, th = textMask(text, FONT57, 5, 7, 1, 1)
   local W, H = tw + 10, th + 8
   local spr, img = new(W, H)
-  math.randomseed(11)
+  math.randomseed(seed)
   local function ink(x, y, dropout)
     if math.random() < dropout then return end -- tinta que no ha cogido
-    img:drawPixel(x, y, P.r)
+    img:drawPixel(x, y, color)
   end
   for x = 0, W - 1 do ink(x, 0, 0.15); ink(x, H - 1, 0.15); ink(x, 2, 0.1); ink(x, H - 3, 0.1) end
   for y = 0, H - 1 do ink(0, y, 0.15); ink(W - 1, y, 0.15) end
@@ -697,8 +697,73 @@ do
   for y = 0, th - 1 do for x = 0, tw - 1 do
     if mask[y][x] then ink(x + 5, y + 4, 0) end
   end end
-  save(spr, "stamp_hired")
+  save(spr, name)
 end
+
+stamp("CONTRATADO", P.r, "stamp_hired", 11)
+stamp("SALTADA", P.B, "stamp_skipped", 23)
+
+-- ------------------------------------------------------------------ tipos de empresa (pantalla de la tanda)
+
+-- Pocha: un chiringuito con toldo de rayas.
+ascii("tier_small", {
+  "................",
+  "................",
+  "................",
+  "................",
+  "..kkkkkkkkkkkk..",
+  ".krwrwrwrwrwrwk.",
+  "kkkkkkkkkkkkkkkk",
+  "..kTk......kTk..",
+  "..kTk......kTk..",
+  "..kTk......kTk..",
+  ".kkkkkkkkkkkkkk.",
+  ".kttttttttttttk.",
+  ".ktaatttttyyttk.",
+  ".kttttttttttttk.",
+  ".kkkkkkkkkkkkkk.",
+  "................",
+})
+
+-- Tocha: edificio de oficinas.
+ascii("tier_big", {
+  "................",
+  "....kkkkkkkk....",
+  "....kZZZZZZk....",
+  "....kZcZZcZk....",
+  "....kZZZZZZk....",
+  "..kkkkkkkkkkkk..",
+  "..kZZZZZZZZZZk..",
+  "..kZcZcZZcZcZk..",
+  "..kZZZZZZZZZZk..",
+  "..kZcZcZZcZcZk..",
+  "..kZZZZZZZZZZk..",
+  "..kZcZcZZcZcZk..",
+  "..kZZZZkkZZZZk..",
+  "..kZZZZkkZZZZk..",
+  "kkkkkkkkkkkkkkkk",
+  "................",
+})
+
+-- Jefe: rascacielos oscuro con ventanas que parecen ojos.
+ascii("tier_boss", {
+  ".......kk.......",
+  ".......kk.......",
+  "......kxxk......",
+  ".....kxxxxk.....",
+  "....kxxxxxxk....",
+  "....kxrxxrxk....",
+  "....kxxxxxxk....",
+  "....kxzxxzxk....",
+  "....kxxxxxxk....",
+  "...kxxxxxxxxk...",
+  "...kxzxxxxzxk...",
+  "...kxxxxxxxxk...",
+  "...kxzxxxxzxk...",
+  "...kxxxkkxxxk...",
+  "kkkkkkkkkkkkkkkk",
+  "................",
+})
 
 -- Post-it para el panel de opciones (16x16, borde 4).
 do
