@@ -59,7 +59,7 @@ namespace Palatro.Game.UI
         public IEnumerator Play(ScoreResult result, long accumulatedBefore, long accumulatedAfter, bool clearsOffer)
         {
             IsPlaying = true;
-            speed = 1;
+            speed = Settings.FastScoring ? 2 : 1;
             ShowStatic(0, 1);
             targets.ShowAccumulated(accumulatedBefore);
 

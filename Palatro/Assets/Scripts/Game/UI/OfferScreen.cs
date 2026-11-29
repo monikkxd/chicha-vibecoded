@@ -386,29 +386,18 @@ namespace Palatro.Game.UI
 
         // ------------------------------------------------------------------ montaje
 
-        static void EnsureEventSystem()
-        {
-            if (FindAnyObjectByType<EventSystem>() != null) return;
-            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-        }
+        static void EnsureEventSystem() => UIFactory.EnsureEventSystem();
 
         void BuildUI()
         {
-            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas),
-                typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
-            canvasGo.transform.SetParent(transform, false);
-            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
-            var root = (RectTransform)canvasGo.transform;
+            var root = UIFactory.CreateCanvas(transform);
 
-            UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Palette.Background);
+            // Fondo: tablón de corcho
+            Art.Apply(UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Color.white), "cork", UnityEngine.UI.Image.Type.Tiled);
 
             // Barra superior: oferta · acumulado · tirada
             var top = UIFactory.Rect("TopBar", root).Anchor(new Vector2(0, 1), new Vector2(1, 1), 0, -130, 0, 0);
-            UIFactory.Image(top, Palette.Panel);
+            Art.Apply(UIFactory.Image(top, Color.white), "panel_dark");
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(top, 20, new RectOffset(30, 30, 10, 10));
             offerText = UIFactory.Text(top, "Offer", "", 34, TextAlignmentOptions.Left);
             UIFactory.Size(offerText.rectTransform, flexWidth: 2);
@@ -430,10 +419,17 @@ namespace Palatro.Game.UI
                 var column = UIFactory.Rect(Names.Of(section), board);
                 // Sin forzar expansión: la cabecera se queda en su alto y los huecos reparten el resto.
                 UIFactory.Layout<UnityEngine.UI.VerticalLayoutGroup>(column, 10, expandHeight: false);
-                var header = UIFactory.Text(column, "Header", Names.Of(section), 30);
-                header.fontStyle = FontStyles.Bold;
-                UIFactory.Size(header.rectTransform, height: 44, flexHeight: 0);
-                headers[section] = header.rectTransform;
+                // Cabecera: etiqueta de papel con el icono y el nombre de la sección
+                var header = UIFactory.Rect("Header", column);
+                Art.Apply(UIFactory.Image(header, Color.white), "card_paper");
+                var headerText = UIFactory.Text(header, "Text", Names.Of(section), 28, TextAlignmentOptions.Center, Palette.Ink);
+                headerText.rectTransform.Stretch(40, 6, 8, 2);
+                headerText.fontStyle = FontStyles.Bold;
+                var headerIcon = Art.Icon(header, Art.SectionIcon(section), 36).rectTransform;
+                headerIcon.anchorMin = headerIcon.anchorMax = new Vector2(0, 0.5f);
+                headerIcon.anchoredPosition = new Vector2(30, 2);
+                UIFactory.Size(header, height: 50, flexHeight: 0);
+                headers[section] = header;
                 // Un hueco más de los normales, para Fuente Arial 9 (oculto si no hace falta).
                 for (int i = 0; i <= CVBoard.DefaultSlotsPerSection; i++)
                 {
@@ -447,7 +443,7 @@ namespace Palatro.Game.UI
             var scorePanel = UIFactory.Rect("ChipsTimesMult", root).Anchor(new Vector2(0.72f, 1), Vector2.one, 10, -370, 20, 250);
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(scorePanel, 8);
             chipsBox = UIFactory.Rect("ChipsBox", scorePanel);
-            UIFactory.Image(chipsBox, new Color32(0x1F, 0x5F, 0xB8, 0xFF));
+            Art.Apply(UIFactory.Image(chipsBox, new Color32(0x3d, 0x7b, 0xd9, 0xFF)), "button");
             UIFactory.Size(chipsBox, flexWidth: 1);
             UIFactory.Text(chipsBox, "Label", "fichas", 18, TextAlignmentOptions.Top).rectTransform.Stretch(4, 0, 4, 6);
             chipsValue = UIFactory.Text(chipsBox, "Value", "0", 48, TextAlignmentOptions.Bottom);
@@ -459,7 +455,7 @@ namespace Palatro.Game.UI
             var times = UIFactory.Text(scorePanel, "Times", "×", 48);
             UIFactory.Size(times.rectTransform, width: 40, flexWidth: 0);
             multBox = UIFactory.Rect("MultBox", scorePanel);
-            UIFactory.Image(multBox, new Color32(0xB8, 0x2F, 0x2F, 0xFF));
+            Art.Apply(UIFactory.Image(multBox, new Color32(0xc8, 0x43, 0x3a, 0xFF)), "button");
             UIFactory.Size(multBox, flexWidth: 1);
             UIFactory.Text(multBox, "Label", "mult", 18, TextAlignmentOptions.Top).rectTransform.Stretch(4, 0, 4, 6);
             multValue = UIFactory.Text(multBox, "Value", "0", 48, TextAlignmentOptions.Bottom);
@@ -471,7 +467,7 @@ namespace Palatro.Game.UI
 
             // Registro de la última puntuación
             var logPanel = UIFactory.Rect("ScoreLog", root).Anchor(new Vector2(0.72f, 0), Vector2.one, 10, 340, 20, 382);
-            UIFactory.Image(logPanel, Palette.Panel);
+            Art.Apply(UIFactory.Image(logPanel, Color.white), "panel_dark");
             var logTitle = UIFactory.Text(logPanel, "Title", "Última puntuación", 26, TextAlignmentOptions.Top);
             logTitle.rectTransform.Stretch(16, 0, 16, 12);
             logTitle.fontStyle = FontStyles.Bold;
@@ -494,6 +490,9 @@ namespace Palatro.Game.UI
             UIFactory.Size((RectTransform)discardButton.transform, height: 80, flexHeight: 0);
             messageText = UIFactory.Text(controls, "Message", "", 22);
             UIFactory.Size(messageText.rectTransform, flexHeight: 1);
+            messageText.fontStyle = FontStyles.Bold;
+            messageText.outlineWidth = 0.25f; // legible sobre el corcho
+            messageText.outlineColor = new Color32(0x1e, 0x1a, 0x22, 0xff);
 
             DragLayer = UIFactory.Rect("DragLayer", root).Stretch();
 
@@ -506,11 +505,13 @@ namespace Palatro.Game.UI
             resultPanel = UIFactory.Rect("ResultPanel", root).Stretch();
             UIFactory.Image(resultPanel, new Color(0, 0, 0, 0.75f), raycast: true);
             var box = UIFactory.Rect("Box", resultPanel).Anchor(new Vector2(0.28f, 0.18f), new Vector2(0.72f, 0.82f));
-            UIFactory.Image(box, Palette.Panel);
+            Art.Apply(UIFactory.Image(box, Color.white), "panel_dark");
             resultText = UIFactory.Text(box, "Text", "", 32);
             resultText.rectTransform.Stretch(30, 130, 30, 30);
             var buttons = UIFactory.Rect("Buttons", box).Anchor(Vector2.zero, new Vector2(1, 0), 30, 30, 30, -100);
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(buttons, 20);
+            UIFactory.Button(buttons, "MenuButton", "Menú", Palette.Neutral,
+                () => UnityEngine.SceneManagement.SceneManager.LoadScene(Scenes.MainMenu));
             retryButton = UIFactory.Button(buttons, "RetryButton", "Nueva partida", Palette.Neutral, StartRun);
             nextButton = UIFactory.Button(buttons, "NextButton", "Ir a la tienda", Palette.Send, OpenShop);
             resultPanel.gameObject.SetActive(false);

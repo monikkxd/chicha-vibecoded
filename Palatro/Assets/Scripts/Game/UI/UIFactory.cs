@@ -6,6 +6,37 @@ namespace Palatro.Game.UI
     /// <summary>Atajos para montar la UI fea del prototipo desde código.</summary>
     public static class UIFactory
     {
+        /// <summary>Canvas a pantalla completa, escalado sobre 1920x1080, hijo de <paramref name="parent"/>.</summary>
+        public static RectTransform CreateCanvas(Transform parent)
+        {
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas),
+                typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
+            canvasGo.transform.SetParent(parent, false);
+            canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
+            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 0.5f;
+            return (RectTransform)canvasGo.transform;
+        }
+
+        /// <summary>Crea el EventSystem (con el Input System nuevo) si la escena no tiene.</summary>
+        public static void EnsureEventSystem()
+        {
+            if (Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() != null) return;
+            new GameObject("EventSystem", typeof(UnityEngine.EventSystems.EventSystem),
+                typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+        }
+
+        /// <summary>Contorno oscuro para que el texto claro se lea sobre el corcho.</summary>
+        public static TextMeshProUGUI Outlined(this TextMeshProUGUI text, float width = 0.25f)
+        {
+            text.fontStyle |= FontStyles.Bold;
+            text.outlineWidth = width;
+            text.outlineColor = new Color32(0x1e, 0x1a, 0x22, 0xff);
+            return text;
+        }
+
         public static RectTransform Rect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
@@ -75,13 +106,15 @@ namespace Palatro.Game.UI
                                                    UnityEngine.Events.UnityAction onClick, float fontSize = 30)
         {
             var rt = Rect(name, parent);
-            var img = Image(rt, color, raycast: true);
+            var img = Art.Apply(Image(rt, color, raycast: true), "button");
             var button = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
             button.targetGraphic = img;
             button.onClick.AddListener(onClick);
             var text = Text(rt, "Label", label, fontSize);
-            text.rectTransform.Stretch(8, 4, 8, 4);
+            text.rectTransform.Stretch(8, 14, 8, 4); // el labio inferior del botón no lleva texto
             text.fontStyle = FontStyles.Bold;
+            text.outlineWidth = 0.2f;
+            text.outlineColor = new Color32(0x3b, 0x33, 0x40, 0xff);
             return button;
         }
 

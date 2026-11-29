@@ -38,29 +38,46 @@ namespace Palatro.Game.UI
 
                 if (i >= run.Jokers.Count)
                 {
-                    UIFactory.Image(cell, new Color(1, 1, 1, 0.06f));
-                    UIFactory.Text(cell, "Empty", $"{i + 1}. ranura libre", 20, TextAlignmentOptions.Center, new Color(1, 1, 1, 0.35f))
+                    Art.Apply(UIFactory.Image(cell, new Color(1, 1, 1, 0.6f)), "slot_open");
+                    UIFactory.Text(cell, "Empty", $"{i + 1}. ranura libre", 20, TextAlignmentOptions.Center, new Color32(0x3b, 0x33, 0x40, 0xb0))
                         .rectTransform.Stretch(10, 4, 10, 4);
                     continue;
                 }
 
+                // Certificado enmarcado: icono del joker, nombre y efecto.
                 var joker = run.Jokers[i];
-                UIFactory.Image(cell, Palette.For(joker.Family));
+                Art.Apply(UIFactory.Image(cell, Color.white), "certificate");
+                var icon = Art.Icon(cell, Art.JokerIcon(joker.Id), 56).rectTransform;
+                icon.anchorMin = icon.anchorMax = new Vector2(0, 0.5f);
+                icon.anchoredPosition = new Vector2(46, 0);
+
+                string family = ColorUtility.ToHtmlStringRGB(Palette.For(joker.Family));
                 var text = UIFactory.Text(cell, "Text",
-                    $"<b>{i + 1}. {joker.Name}</b>\n<size=16>{joker.Description}</size>",
-                    20, TextAlignmentOptions.Left);
-                text.rectTransform.Stretch(12, 4, editable ? 118 : 10, 4);
+                    $"<b>{i + 1}. {joker.Name}</b>\n<size=15><color=#{family}>{joker.Description}</color></size>",
+                    19, TextAlignmentOptions.Left, Palette.Ink);
+                text.rectTransform.Stretch(84, 8, editable ? 120 : 16, 8);
+                text.enableAutoSizing = true;
+                text.fontSizeMin = 12;
+                text.fontSizeMax = 19;
 
                 if (!editable) continue;
-                var buttons = UIFactory.Rect("Buttons", cell).Anchor(new Vector2(1, 0), Vector2.one, -112, 14, 6, 14);
+                var buttons = UIFactory.Rect("Buttons", cell).Anchor(new Vector2(1, 0), Vector2.one, -114, 18, 14, 18);
                 UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(buttons, 4);
                 int index = i;
-                var left = UIFactory.Button(buttons, "Left", "<", Palette.Neutral, () => screen.MoveJoker(index, index - 1), 24);
+                var left = Small(UIFactory.Button(buttons, "Left", "<", Palette.Neutral, () => screen.MoveJoker(index, index - 1), 22));
                 left.interactable = i > 0;
-                var right = UIFactory.Button(buttons, "Right", ">", Palette.Neutral, () => screen.MoveJoker(index, index + 1), 24);
+                var right = Small(UIFactory.Button(buttons, "Right", ">", Palette.Neutral, () => screen.MoveJoker(index, index + 1), 22));
                 right.interactable = i < run.Jokers.Count - 1;
-                UIFactory.Button(buttons, "Remove", "x", Palette.Discard, () => screen.RemoveJoker(index), 24);
+                Small(UIFactory.Button(buttons, "Remove", "x", Palette.Discard, () => screen.RemoveJoker(index), 22));
             }
+        }
+
+        /// <summary>Botón pequeño: bordes del 9-slice a la mitad para que no se monten.</summary>
+        static UnityEngine.UI.Button Small(UnityEngine.UI.Button button)
+        {
+            ((UnityEngine.UI.Image)button.targetGraphic).pixelsPerUnitMultiplier = 2f;
+            button.GetComponentInChildren<TMPro.TextMeshProUGUI>().rectTransform.Stretch(2, 6, 2, 2);
+            return button;
         }
     }
 }

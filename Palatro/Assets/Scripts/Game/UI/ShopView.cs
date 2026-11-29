@@ -23,10 +23,11 @@ namespace Palatro.Game.UI
         {
             this.root = root;
             this.screen = screen;
-            UIFactory.Image(root, Palette.Background, raycast: true);
+            Art.Apply(UIFactory.Image(root, Color.white, raycast: true), "cork", UnityEngine.UI.Image.Type.Tiled);
 
             header = UIFactory.Text(root, "Header", "", 34, TextAlignmentOptions.Top);
             header.rectTransform.Anchor(new Vector2(0, 1), Vector2.one, 40, -110, 40, 20);
+            Outline(header);
 
             itemsRow = UIFactory.Rect("Items", root).Anchor(new Vector2(0.12f, 0.32f), new Vector2(0.88f, 0.82f));
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(itemsRow, 40);
@@ -36,13 +37,15 @@ namespace Palatro.Game.UI
             rerollButton = UIFactory.Button(bottom, "RerollButton", $"Reroll ({Shop.RerollCost} €)", Palette.Neutral, Reroll);
             message = UIFactory.Text(bottom, "Message", "", 24);
             UIFactory.Size(message.rectTransform, flexWidth: 1.5f);
+            Outline(message);
             UIFactory.Button(bottom, "NextOfferButton", "Siguiente oferta", Palette.Send, onNextOffer);
 
             // Selector de carta del mazo (Máster / Tachar del CV)
             picker = UIFactory.Rect("DeckPicker", root).Stretch();
-            UIFactory.Image(picker, Palette.Background, raycast: true);
+            Art.Apply(UIFactory.Image(picker, Color.white, raycast: true), "cork", UnityEngine.UI.Image.Type.Tiled);
             pickerTitle = UIFactory.Text(picker, "Title", "", 30, TextAlignmentOptions.Top);
             pickerTitle.rectTransform.Anchor(new Vector2(0, 1), Vector2.one, 30, -70, 30, 16);
+            Outline(pickerTitle);
             pickerGrid = UIFactory.Rect("Grid", picker).Stretch(30, 100, 30, 80);
             var grid = pickerGrid.gameObject.AddComponent<UnityEngine.UI.GridLayoutGroup>();
             grid.cellSize = new Vector2(176, 62);
@@ -76,27 +79,36 @@ namespace Palatro.Game.UI
 
         void BuildItem(ShopItem item)
         {
+            // Certificado: pergamino enmarcado. El resto: ficha de papel.
             var box = UIFactory.Rect("Item", itemsRow);
-            var color = item.Kind == ShopItemKind.Certificate ? Palette.For(item.Joker.Family)
-                      : item.Kind == ShopItemKind.Course ? Palette.For(item.Card.Sector) * 0.7f
-                      : Palette.Panel;
-            color.a = 1;
-            UIFactory.Image(box, color);
+            Art.Apply(UIFactory.Image(box, Color.white), item.Kind == ShopItemKind.Certificate ? "certificate" : "card_paper");
+
+            string iconName = item.Kind == ShopItemKind.Certificate ? Art.JokerIcon(item.Joker.Id)
+                            : item.Kind == ShopItemKind.Course ? Art.SectorIcon(item.Card.Sector)
+                            : item.Kind == ShopItemKind.Master ? Art.SectionIcon(Section.Education)
+                            : "icon_strike";
+            var icon = Art.Icon(box, iconName, 96).rectTransform;
+            icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1);
+            icon.anchoredPosition = new Vector2(0, -78);
 
             string kind = item.Kind == ShopItemKind.Certificate ? $"Certificado · {Palette.FamilyName(item.Joker.Family)}"
-                        : item.Kind == ShopItemKind.Course ? "Curso" : item.Kind == ShopItemKind.Master ? "Máster" : "Tachar del CV";
+                        : item.Kind == ShopItemKind.Course ? $"Curso · {Names.Of(item.Card.Section)}"
+                        : item.Kind == ShopItemKind.Master ? "Máster" : "Tachar del CV";
             // Máster y Tachar no tienen nombre propio: el tipo hace de título.
-            string heading = item.Kind == ShopItemKind.Certificate ? $"<size=22>{kind}</size>\n<b>{item.Joker.Name}</b>"
-                           : item.Kind == ShopItemKind.Course ? $"<size=22>{kind}</size>\n<b>{item.Card.Name}</b>"
-                           : $"<size=22> </size>\n<b>{kind}</b>";
+            string heading = item.Kind == ShopItemKind.Certificate ? $"<size=22><color=#7a6a50>{kind}</color></size>\n<b>{item.Joker.Name}</b>"
+                           : item.Kind == ShopItemKind.Course ? $"<size=22><color=#7a6a50>{kind}</color></size>\n<b>{item.Card.Name}</b>"
+                           : $"<b>{kind}</b>";
             var text = UIFactory.Text(box, "Text",
                 $"{heading}\n\n<size=26>{item.Description}</size>",
-                36, TextAlignmentOptions.Top);
-            text.rectTransform.Stretch(24, 110, 24, 24);
+                34, TextAlignmentOptions.Top, Palette.Ink);
+            text.rectTransform.Stretch(30, 120, 30, 140);
+            text.enableAutoSizing = true;
+            text.fontSizeMin = 18;
+            text.fontSizeMax = 34;
 
             string label = item.Sold ? "Comprado" : $"Comprar · {item.Price} €";
             var buy = UIFactory.Button(box, "BuyButton", label, item.Sold ? Palette.Neutral : Palette.Send, () => Buy(item));
-            ((RectTransform)buy.transform).Anchor(new Vector2(0, 0), new Vector2(1, 0), 24, 20, 24, -100);
+            ((RectTransform)buy.transform).Anchor(new Vector2(0, 0), new Vector2(1, 0), 30, 28, 30, -108);
             buy.interactable = !item.Sold && item.Price <= run.Money;
         }
 
@@ -115,7 +127,8 @@ namespace Palatro.Game.UI
                 if (!valid) color = Color.Lerp(color, Palette.SlotClosed, 0.75f);
                 var button = UIFactory.Button(pickerGrid, card.Name, $"{card.Name}\n<size=70%>{card.BaseChips} fichas</size>",
                     color, () => Pick(card), 17);
-                button.GetComponentInChildren<TextMeshProUGUI>().color = Palette.Ink;
+                ((UnityEngine.UI.Image)button.targetGraphic).pixelsPerUnitMultiplier = 2f; // bordes finos en botones pequeños
+                button.GetComponentInChildren<TextMeshProUGUI>().rectTransform.Stretch(4, 8, 4, 2);
                 button.interactable = valid;
             }
         }
@@ -167,5 +180,13 @@ namespace Palatro.Game.UI
         }
 
         public void ClearMessage() => message.text = "";
+
+        /// <summary>Contorno oscuro para que el texto blanco se lea sobre el corcho.</summary>
+        static void Outline(TextMeshProUGUI text)
+        {
+            text.fontStyle |= FontStyles.Bold;
+            text.outlineWidth = 0.25f;
+            text.outlineColor = new Color32(0x1e, 0x1a, 0x22, 0xff);
+        }
     }
 }
