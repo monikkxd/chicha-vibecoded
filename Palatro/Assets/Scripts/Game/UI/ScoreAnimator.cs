@@ -29,6 +29,8 @@ namespace Palatro.Game.UI
             public RectTransform ChipsBox, MultBox;
             public Func<ScoreEvent, RectTransform> Resolve;
             public Action<long> ShowAccumulated;
+            /// <summary>Se llama al animar cada evento (para que la entrevistadora reaccione).</summary>
+            public Action<ScoreEvent> OnEvent;
         }
 
         readonly MonoBehaviour host;
@@ -109,6 +111,7 @@ namespace Palatro.Game.UI
 
         IEnumerator PlayEvent(ScoreEvent e, int step)
         {
+            targets.OnEvent?.Invoke(e);
             var target = targets.Resolve(e);
             // Sin objetivo (combos horizontales, Sobrecualificado): entre los dos contadores,
             // un poco más abajo en cada paso para que no se pisen.

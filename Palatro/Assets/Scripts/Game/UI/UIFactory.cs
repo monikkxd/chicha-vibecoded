@@ -28,12 +28,13 @@ namespace Palatro.Game.UI
                 typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
         }
 
-        /// <summary>Contorno oscuro para que el texto claro se lea sobre el corcho.</summary>
-        public static TextMeshProUGUI Outlined(this TextMeshProUGUI text, float width = 0.25f)
+        /// <summary>Texto en tinta oscura con un halo claro, para que se lea sobre la pared de la oficina.</summary>
+        public static TextMeshProUGUI Outlined(this TextMeshProUGUI text, float width = 0.2f)
         {
             text.fontStyle |= FontStyles.Bold;
+            text.color = Palette.Ink;
             text.outlineWidth = width;
-            text.outlineColor = new Color32(0x1e, 0x1a, 0x22, 0xff);
+            text.outlineColor = new Color32(0xf4, 0xf0, 0xf8, 0xff);
             return text;
         }
 

@@ -47,14 +47,14 @@ namespace Palatro.Game.UI
             if (!inHand)
             {
                 // Apaisada para el tablero: franja vertical con el sello, nombre y fichas.
-                var band = UIFactory.Rect("Band", view.body).Anchor(Vector2.zero, new Vector2(0, 1), 8, 10, -64, 8);
+                var band = UIFactory.Rect("Band", view.body).Anchor(Vector2.zero, new Vector2(0, 1), 8, 10, -80, 8);
                 Art.Apply(UIFactory.Image(band, sectorColor), "band");
-                Art.Icon(band, Art.SectorIcon(card.Sector), 48);
+                Art.Icon(band, Art.SectorIcon(card.Sector), 64);
 
                 var line = UIFactory.Text(view.body, "Name",
                     $"{card.Name}\n<size=70%><color=#5a5560>{Names.Of(card.Sector)} · Nv {card.Level}</color></size>",
                     22, TextAlignmentOptions.Left, Palette.Ink);
-                line.rectTransform.Stretch(74, 8, 100, 8);
+                line.rectTransform.Stretch(90, 8, 100, 8);
                 line.fontStyle = FontStyles.Bold;
                 AutoSize(line, 13, 22);
 
@@ -74,10 +74,10 @@ namespace Palatro.Game.UI
             // Franja del sector con sello e icono de la sección
             var handBand = UIFactory.Rect("Band", view.body).Anchor(new Vector2(0, 1), new Vector2(1, 1), 8, -84, 12, 20);
             Art.Apply(UIFactory.Image(handBand, sectorColor), "band");
-            var stamp = Art.Icon(handBand, Art.SectorIcon(card.Sector), 56).rectTransform;
+            var stamp = Art.Icon(handBand, Art.SectorIcon(card.Sector), 64).rectTransform;
             stamp.anchorMin = stamp.anchorMax = new Vector2(0, 0.5f);
             stamp.anchoredPosition = new Vector2(34, 0);
-            var sectionIcon = Art.Icon(handBand, Art.SectionIcon(card.Section), 40).rectTransform;
+            var sectionIcon = Art.Icon(handBand, Art.SectionIcon(card.Section), 32).rectTransform;
             sectionIcon.anchorMin = sectionIcon.anchorMax = new Vector2(1, 0.5f);
             sectionIcon.anchoredPosition = new Vector2(-26, 0);
 

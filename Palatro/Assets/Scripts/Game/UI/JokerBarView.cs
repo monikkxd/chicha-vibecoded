@@ -47,15 +47,15 @@ namespace Palatro.Game.UI
                 // Certificado enmarcado: icono del joker, nombre y efecto.
                 var joker = run.Jokers[i];
                 Art.Apply(UIFactory.Image(cell, Color.white), "certificate");
-                var icon = Art.Icon(cell, Art.JokerIcon(joker.Id), 56).rectTransform;
+                var icon = Art.Icon(cell, Art.JokerIcon(joker.Id), 64).rectTransform;
                 icon.anchorMin = icon.anchorMax = new Vector2(0, 0.5f);
-                icon.anchoredPosition = new Vector2(46, 0);
+                icon.anchoredPosition = new Vector2(48, 0);
 
                 string family = ColorUtility.ToHtmlStringRGB(Palette.For(joker.Family));
                 var text = UIFactory.Text(cell, "Text",
                     $"<b>{i + 1}. {joker.Name}</b>\n<size=15><color=#{family}>{joker.Description}</color></size>",
                     19, TextAlignmentOptions.Left, Palette.Ink);
-                text.rectTransform.Stretch(84, 8, editable ? 120 : 16, 8);
+                text.rectTransform.Stretch(90, 8, editable ? 120 : 16, 8);
                 text.enableAutoSizing = true;
                 text.fontSizeMin = 12;
                 text.fontSizeMax = 19;

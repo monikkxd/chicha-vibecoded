@@ -20,7 +20,7 @@ namespace Palatro.Game.UI
             this.root = root;
             this.onPlay = onPlay;
             this.onSkip = onSkip;
-            Art.Apply(UIFactory.Image(root, Color.white, raycast: true), "cork", UnityEngine.UI.Image.Type.Tiled);
+            Art.Apply(UIFactory.Image(root, Color.white, raycast: true), "wall_office", UnityEngine.UI.Image.Type.Tiled);
 
             header = UIFactory.Text(root, "Header", "", 40, TextAlignmentOptions.Top).Outlined();
             header.rectTransform.Anchor(new Vector2(0, 1), Vector2.one, 40, -120, 40, 18);
@@ -61,13 +61,13 @@ namespace Palatro.Game.UI
             Art.Apply(UIFactory.Image(card, Color.white), boss ? "panel_dark" : "card_paper");
             if (current) card.localScale = Vector3.one * 1.04f;
 
-            var pin = Art.Icon(card, "pin", 40).rectTransform;
+            var pin = Art.Icon(card, "pin", 48).rectTransform;
             pin.anchorMin = pin.anchorMax = new Vector2(0.5f, 1);
             pin.anchoredPosition = new Vector2(0, -6);
 
-            var icon = Art.Icon(card, TierIcon(offer.Tier), 112).rectTransform;
+            var icon = Art.Icon(card, TierIcon(offer.Tier), 128).rectTransform;
             icon.anchorMin = icon.anchorMax = new Vector2(0.5f, 1);
-            icon.anchoredPosition = new Vector2(0, -100);
+            icon.anchoredPosition = new Vector2(0, -98);
 
             string sector = ColorUtility.ToHtmlStringRGB(Palette.For(offer.RequestedSector));
             string trap = offer.Modifier == OfferModifier.None ? ""

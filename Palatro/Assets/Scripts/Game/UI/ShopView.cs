@@ -23,7 +23,7 @@ namespace Palatro.Game.UI
         {
             this.root = root;
             this.screen = screen;
-            Art.Apply(UIFactory.Image(root, Color.white, raycast: true), "cork", UnityEngine.UI.Image.Type.Tiled);
+            Art.Apply(UIFactory.Image(root, Color.white, raycast: true), "wall_office", UnityEngine.UI.Image.Type.Tiled);
 
             header = UIFactory.Text(root, "Header", "", 34, TextAlignmentOptions.Top);
             header.rectTransform.Anchor(new Vector2(0, 1), Vector2.one, 40, -110, 40, 20);
@@ -42,7 +42,7 @@ namespace Palatro.Game.UI
 
             // Selector de carta del mazo (Máster / Tachar del CV)
             picker = UIFactory.Rect("DeckPicker", root).Stretch();
-            Art.Apply(UIFactory.Image(picker, Color.white, raycast: true), "cork", UnityEngine.UI.Image.Type.Tiled);
+            Art.Apply(UIFactory.Image(picker, Color.white, raycast: true), "wall_office", UnityEngine.UI.Image.Type.Tiled);
             pickerTitle = UIFactory.Text(picker, "Title", "", 30, TextAlignmentOptions.Top);
             pickerTitle.rectTransform.Anchor(new Vector2(0, 1), Vector2.one, 30, -70, 30, 16);
             Outline(pickerTitle);
@@ -66,7 +66,7 @@ namespace Palatro.Game.UI
                 return;
             }
 
-            header.text = $"<b>Tienda</b>   <color=#FFD43B>{run.Money} €</color>\n" +
+            header.text = $"<b>Tienda</b>   <color=#C07A1E>{run.Money} €</color>\n" +
                           $"<size=24>Tu mazo: {run.Deck.Count} cartas · Jokers: {run.Jokers.Count}/{RunState.MaxJokers} (ordénalos arriba: se disparan de izquierda a derecha)</size>";
             rerollButton.interactable = run.Money >= Shop.RerollCost;
 
@@ -181,12 +181,7 @@ namespace Palatro.Game.UI
 
         public void ClearMessage() => message.text = "";
 
-        /// <summary>Contorno oscuro para que el texto blanco se lea sobre el corcho.</summary>
-        static void Outline(TextMeshProUGUI text)
-        {
-            text.fontStyle |= FontStyles.Bold;
-            text.outlineWidth = 0.25f;
-            text.outlineColor = new Color32(0x1e, 0x1a, 0x22, 0xff);
-        }
+        /// <summary>Tinta oscura con halo claro, para que se lea sobre la pared de la oficina.</summary>
+        static void Outline(TextMeshProUGUI text) => text.Outlined();
     }
 }

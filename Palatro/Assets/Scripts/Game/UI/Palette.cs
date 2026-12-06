@@ -47,10 +47,10 @@ namespace Palatro.Game.UI
         {
             switch (sector)
             {
-                case Sector.Technology: return new Color32(0x4A, 0x90, 0xE2, 0xFF);
-                case Sector.Creativity: return new Color32(0xC0, 0x5C, 0xD6, 0xFF);
-                case Sector.Sales: return new Color32(0xF0, 0x9A, 0x3E, 0xFF);
-                default: return new Color32(0x4C, 0xAF, 0x6E, 0xFF);
+                case Sector.Technology: return new Color32(0x5A, 0x9C, 0xF0, 0xFF);
+                case Sector.Creativity: return new Color32(0xB8, 0x74, 0xE0, 0xFF);
+                case Sector.Sales: return new Color32(0xF5, 0xA0, 0x48, 0xFF);
+                default: return new Color32(0x5F, 0xB8, 0x6A, 0xFF);
             }
         }
     }

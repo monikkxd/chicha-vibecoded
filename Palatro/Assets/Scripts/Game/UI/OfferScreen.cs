@@ -50,6 +50,12 @@ namespace Palatro.Game.UI
         ScoreAnimator animator;
         TextMeshProUGUI chipsValue, multValue;
         RectTransform chipsBox, multBox, boardRoot, popupLayer, blocker;
+        InterviewerView interviewer;
+
+        /// <summary>Hueco del borde de la mesa, desde abajo: ahí se apoyan la mano y la entrevistadora.</summary>
+        const float DeskTop = 330f;
+        /// <summary>Escala de la entrevistadora (píxeles de pantalla por píxel del sprite).</summary>
+        const float InterviewerScale = 2f;
         readonly Dictionary<Section, RectTransform> headers = new Dictionary<Section, RectTransform>();
 
         /// <summary>True mientras se anima una puntuación: la pantalla no acepta acciones.</summary>
@@ -74,6 +80,7 @@ namespace Palatro.Game.UI
                 MultBox = multBox,
                 Resolve = ResolveTarget,
                 ShowAccumulated = ShowAccumulated,
+                OnEvent = ReactTo,
             }, sfx);
             StartRun();
         }
@@ -100,6 +107,7 @@ namespace Palatro.Game.UI
             if (run.Phase != RunPhase.ChoosingOffer) return;
             sfx.Play(Sfx.Place, 0.9f);
             run.PlayCurrent();
+            interviewer.SetMood(InterviewerView.Mood.Happy, 0.8f);
             OnOfferStarted();
         }
 
@@ -108,6 +116,7 @@ namespace Palatro.Game.UI
             if (!run.CanSkip) return;
             var reward = run.Skip();
             sfx.Play(Sfx.Money);
+            interviewer.SetMood(InterviewerView.Mood.Surprised, 1.2f);
             string text = reward.Joker == null
                 ? $"Te saltas la oferta y te llevas {reward.Money} €."
                 : reward.Equipped
@@ -203,7 +212,23 @@ namespace Palatro.Game.UI
                 sfx.Play(Sfx.Place);
             }
             else if (slot != null)
+            {
                 sfx.Play(Sfx.Error);
+                interviewer.SetMood(InterviewerView.Mood.Bored, 0.9f);
+            }
+        }
+
+        /// <summary>La entrevistadora reacciona a cada paso de la puntuación.</summary>
+        void ReactTo(ScoreEvent e)
+        {
+            switch (e.Operation)
+            {
+                case ScoreOperation.MultiplyMult: interviewer.SetMood(InterviewerView.Mood.Surprised, 0.9f); break;
+                case ScoreOperation.AddMult: interviewer.SetMood(InterviewerView.Mood.Happy, 0.5f); break;
+                case ScoreOperation.Nullified: interviewer.SetMood(InterviewerView.Mood.Bored, 0.7f); break;
+                case ScoreOperation.MultiplyChips: interviewer.SetMood(InterviewerView.Mood.Bored, 0.8f); break;
+                case ScoreOperation.NullifyRoll: interviewer.SetMood(InterviewerView.Mood.Angry, 1.6f); break;
+            }
         }
 
         void Send()
@@ -223,8 +248,17 @@ namespace Palatro.Game.UI
             discardButton.interactable = false;
             ShowMessage("<size=18>Clic para acelerar</size>");
             logText.text = "<color=#888>Puntuando…</color>"; // el desglose se enseña al final, no antes
+            interviewer.Typing = false;   // deja de teclear y lee tu CV en voz alta
+            interviewer.Talking = true;
 
             yield return animator.Play(result, before, sentRound.Accumulated, sentRound.State == RoundState.Won);
+
+            interviewer.Talking = false;
+            interviewer.Typing = true;
+            if (sentRound.State == RoundState.Won) interviewer.SetMood(InterviewerView.Mood.Happy, 3f);
+            else if (sentRound.State == RoundState.Lost) interviewer.SetMood(InterviewerView.Mood.Angry, 4f);
+            else if (result.Points >= sentRound.Offer.MinScore * 0.35) interviewer.SetMood(InterviewerView.Mood.Happy, 1.5f);
+            else interviewer.SetMood(InterviewerView.Mood.Bored, 2f);
 
             blocker.gameObject.SetActive(false);
             selected.RemoveWhere(c => !round.Hand.Contains(c));
@@ -423,7 +457,7 @@ namespace Palatro.Game.UI
         void ShowMessage(string text, bool error = false)
         {
             messageText.text = text;
-            messageText.color = error ? Palette.Error : Color.white;
+            messageText.color = error ? (Color)new Color32(0xb3, 0x30, 0x45, 0xff) : Palette.Ink;
         }
 
         static string Format(long n) => n.ToString("N0", Es);
@@ -438,8 +472,17 @@ namespace Palatro.Game.UI
         {
             var root = UIFactory.CreateCanvas(transform);
 
-            // Fondo: tablón de corcho
-            Art.Apply(UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Color.white), "cork", UnityEngine.UI.Image.Type.Tiled);
+            // Fondo: la sala de la entrevista. Pared, mesa a lo ancho de abajo (la mano queda
+            // "sobre la mesa") y la entrevistadora en la columna derecha, tecleando.
+            Art.Apply(UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Color.white), "wall_office", UnityEngine.UI.Image.Type.Tiled);
+            var desk = UIFactory.Rect("Desk", root).Anchor(Vector2.zero, new Vector2(1, 0), 0, 0, 0, -DeskTop);
+            Art.Apply(UIFactory.Image(desk, Color.white), "desk_surface");
+            interviewer = InterviewerView.Create(root, InterviewerScale);
+            var irt = (RectTransform)interviewer.transform;
+            irt.anchorMin = irt.anchorMax = new Vector2(0.86f, 0);
+            irt.pivot = new Vector2(0.5f, 0);
+            // El borde de abajo del portátil es el borde de su mesa: la alineamos con el de la mesa del fondo.
+            irt.anchoredPosition = new Vector2(0, DeskTop - InterviewerView.RowsBelowDesk * InterviewerScale);
 
             // Barra superior: oferta · acumulado · tirada
             var top = UIFactory.Rect("TopBar", root).Anchor(new Vector2(0, 1), new Vector2(1, 1), 0, -130, 0, 0);
@@ -471,7 +514,7 @@ namespace Palatro.Game.UI
                 var headerText = UIFactory.Text(header, "Text", Names.Of(section), 28, TextAlignmentOptions.Center, Palette.Ink);
                 headerText.rectTransform.Stretch(40, 6, 8, 2);
                 headerText.fontStyle = FontStyles.Bold;
-                var headerIcon = Art.Icon(header, Art.SectionIcon(section), 36).rectTransform;
+                var headerIcon = Art.Icon(header, Art.SectionIcon(section), 32).rectTransform;
                 headerIcon.anchorMin = headerIcon.anchorMax = new Vector2(0, 0.5f);
                 headerIcon.anchoredPosition = new Vector2(30, 2);
                 UIFactory.Size(header, height: 50, flexHeight: 0);
@@ -520,6 +563,8 @@ namespace Palatro.Game.UI
             logText = UIFactory.Text(logPanel, "Log", "", 20, TextAlignmentOptions.TopLeft);
             logText.rectTransform.Stretch(16, 12, 16, 52);
             logText.overflowMode = TextOverflowModes.Truncate;
+            // Ahora ese hueco es de la entrevistadora; el desglose ya se ve en los textos flotantes.
+            logPanel.gameObject.SetActive(false);
 
             // Abajo: mano y botones
             var bottom = UIFactory.Rect("Bottom", root).Anchor(Vector2.zero, new Vector2(1, 0), 20, 20, 20, -310);
@@ -536,9 +581,7 @@ namespace Palatro.Game.UI
             UIFactory.Size((RectTransform)discardButton.transform, height: 80, flexHeight: 0);
             messageText = UIFactory.Text(controls, "Message", "", 22);
             UIFactory.Size(messageText.rectTransform, flexHeight: 1);
-            messageText.fontStyle = FontStyles.Bold;
-            messageText.outlineWidth = 0.25f; // legible sobre el corcho
-            messageText.outlineColor = new Color32(0x1e, 0x1a, 0x22, 0xff);
+            messageText.Outlined(); // tinta oscura sobre la mesa clara
 
             DragLayer = UIFactory.Rect("DragLayer", root).Stretch();
 

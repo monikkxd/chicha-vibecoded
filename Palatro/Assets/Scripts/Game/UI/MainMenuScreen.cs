@@ -15,6 +15,7 @@ namespace Palatro.Game.UI
 
         Sfx sfx;
         RectTransform root, logo, optionsPanel;
+        InterviewerView interviewer;
         TextMeshProUGUI volumeLabel;
 
         void Awake()
@@ -23,7 +24,6 @@ namespace Palatro.Game.UI
             sfx = new Sfx(gameObject);
             root = UIFactory.CreateCanvas(transform);
             BuildBackground();
-            BuildDecorations();
             BuildLogo();
             BuildMenu();
             BuildOptions();
@@ -55,6 +55,7 @@ namespace Palatro.Game.UI
         void ShowOptions(bool show)
         {
             sfx.Play(Sfx.Click, show ? 1.1f : 0.9f);
+            if (show) interviewer.SetMood(InterviewerView.Mood.Surprised, 0.8f);
             optionsPanel.gameObject.SetActive(show);
             if (show) StartCoroutine(Juice.Punch(optionsPanel.GetChild(0), 0.06f, 0.2f));
         }
@@ -71,10 +72,23 @@ namespace Palatro.Game.UI
 
         // ------------------------------------------------------------------ montaje
 
+        /// <summary>
+        /// La sala de la entrevista: pared, mesa abajo y la entrevistadora a la derecha,
+        /// tecleando mientras esperas en el menú.
+        /// </summary>
         void BuildBackground()
         {
-            Art.Apply(UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Color.white), "cork",
+            const float deskTop = 260f, scale = 3f;
+            Art.Apply(UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Color.white), "wall_office",
                 UnityEngine.UI.Image.Type.Tiled);
+            var desk = UIFactory.Rect("Desk", root).Anchor(Vector2.zero, new Vector2(1, 0), 0, 0, 0, -deskTop);
+            Art.Apply(UIFactory.Image(desk, Color.white), "desk_surface");
+
+            interviewer = InterviewerView.Create(root, scale);
+            var rt = (RectTransform)interviewer.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.72f, 0);
+            rt.pivot = new Vector2(0.5f, 0);
+            rt.anchoredPosition = new Vector2(0, deskTop - InterviewerView.RowsBelowDesk * scale); // su mesa, alineada con la del fondo
         }
 
         /// <summary>Fichas clavadas en el corcho, una taza y el sello de CONTRATADO.</summary>
@@ -90,7 +104,7 @@ namespace Palatro.Game.UI
             stamp.anchoredPosition = new Vector2(1430, 520);
             stamp.localRotation = Quaternion.Euler(0, 0, 12);
 
-            var mug = PixelImage(deco, "deco_mug", 10);
+            var mug = PixelImage(deco, "deco_mug", 5);
             mug.anchoredPosition = new Vector2(1760, 140);
         }
 
@@ -105,12 +119,12 @@ namespace Palatro.Game.UI
 
             var band = UIFactory.Rect("Band", note).Anchor(new Vector2(0, 1), new Vector2(1, 1), 8, -96, 12, 30);
             Art.Apply(UIFactory.Image(band, Palette.For(sector)), "band");
-            Art.Icon(band, Art.SectorIcon(sector), 56);
+            Art.Icon(band, Art.SectorIcon(sector), 64);
 
             UIFactory.Text(note, "Text", text, 26, TextAlignmentOptions.Center, Palette.Ink)
                 .rectTransform.Stretch(14, 30, 18, 104);
 
-            var pin = Art.Icon(note, "pin", 40).rectTransform;
+            var pin = Art.Icon(note, "pin", 48).rectTransform;
             pin.anchorMin = pin.anchorMax = new Vector2(0.5f, 1);
             pin.anchoredPosition = new Vector2(0, -6);
         }
@@ -141,7 +155,7 @@ namespace Palatro.Game.UI
             sheet.sizeDelta = new Vector2(560, 470);
             sheet.anchoredPosition = new Vector2(140, 120);
             Art.Apply(UIFactory.Image(sheet, Color.white), "card_paper");
-            var pin = Art.Icon(sheet, "pin", 44).rectTransform;
+            var pin = Art.Icon(sheet, "pin", 48).rectTransform;
             pin.anchorMin = pin.anchorMax = new Vector2(0.5f, 1);
             pin.anchoredPosition = new Vector2(0, -8);
 
@@ -241,7 +255,7 @@ namespace Palatro.Game.UI
             var box = UIFactory.Rect("Box", row);
             box.anchorMin = box.anchorMax = new Vector2(0, 0.5f);
             box.pivot = new Vector2(0, 0.5f);
-            box.sizeDelta = new Vector2(56, 56);
+            box.sizeDelta = new Vector2(48, 48);
             var boxImage = UIFactory.Image(box, Color.white, raycast: true);
             boxImage.sprite = Art.Get("checkbox_off");
             var check = UIFactory.Image(UIFactory.Rect("Check", box).Stretch(), Color.white);
