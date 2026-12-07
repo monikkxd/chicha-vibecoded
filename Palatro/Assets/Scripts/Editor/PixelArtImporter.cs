@@ -29,6 +29,7 @@ namespace Palatro.EditorTools
             { "postit", new Vector4(2, 2, 2, 2) },
             { "slider_track", new Vector4(2, 1, 2, 1) },
             { "desk_surface", new Vector4(0, 0, 0, 3) },
+            { "zone_dashed", new Vector4(2, 2, 2, 2) },
         };
 
         void OnPreprocessTexture()

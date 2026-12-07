@@ -39,7 +39,8 @@ namespace Palatro.Game.UI
 
         TextMeshProUGUI offerText, scoreText, rollText, logText, messageText, resultText;
         RectTransform handArea, resultPanel;
-        UnityEngine.UI.Button sendButton, discardButton, nextButton, retryButton;
+        UnityEngine.UI.Button discardButton, nextButton, retryButton;
+        CVPaper paper;
         JokerBarView jokerBar;
         ShopView shopView;
         OfferSelectView selectView;
@@ -59,7 +60,7 @@ namespace Palatro.Game.UI
         readonly Dictionary<Section, RectTransform> headers = new Dictionary<Section, RectTransform>();
 
         /// <summary>True mientras se anima una puntuación: la pantalla no acepta acciones.</summary>
-        public bool Busy => animator != null && animator.IsPlaying;
+        public bool Busy => (animator != null && animator.IsPlaying) || (paper != null && paper.Animating);
 
         public void PlaySfx(int clip, float pitch = 1f) => sfx.Play(clip, pitch);
 
@@ -176,6 +177,7 @@ namespace Palatro.Game.UI
         {
             sfx.Play(Sfx.Click, 0.8f);
             pendingDrop = null;
+            if (!paper.IsOpen) ShowMessage("Abre tu CV (arrástralo de la bandeja a la mesa) para colocar cartas.", true);
             RefreshSlots(view.Card);
         }
 
@@ -188,7 +190,8 @@ namespace Palatro.Game.UI
 
             // La carta arrastrada vive en DragLayer, fuera de la mano y de los huecos, así que
             // Refresh no la borraría: se quita aquí y Refresh pinta la carta donde toque.
-            UIFactory.ClearChildren(DragLayer);
+            // (Solo la carta: el CV arrastrable también usa esta capa.)
+            if (view.transform.parent == DragLayer) Destroy(view.gameObject);
 
             bool placed = false;
             if (slot != null)
@@ -244,7 +247,7 @@ namespace Palatro.Game.UI
         System.Collections.IEnumerator AnimateSend(OfferRound sentRound, ScoreResult result, long before)
         {
             blocker.gameObject.SetActive(true);
-            sendButton.interactable = false;
+            paper.Interactable = false;
             discardButton.interactable = false;
             ShowMessage("<size=18>Clic para acelerar</size>");
             logText.text = "<color=#888>Puntuando…</color>"; // el desglose se enseña al final, no antes
@@ -252,6 +255,9 @@ namespace Palatro.Game.UI
             interviewer.Talking = true;
 
             yield return animator.Play(result, before, sentRound.Accumulated, sentRound.State == RoundState.Won);
+
+            // Oferta terminada: el CV se dobla y vuelve a la bandeja con el sello antes del resultado.
+            if (sentRound.State != RoundState.Playing) yield return paper.FoldToTray(sentRound.State == RoundState.Won);
 
             interviewer.Talking = false;
             interviewer.Typing = true;
@@ -321,7 +327,7 @@ namespace Palatro.Game.UI
                 string record = Settings.BestAnte > 0 ? $"Récord: tanda {Settings.BestAnte}" : "Primera partida";
                 scoreText.text = $"<size=22>Ofertas superadas: {run.OffersCleared}</size>\n<size=30>{record}</size>";
                 rollText.text = $"<color=#FFD43B>{run.Money} €</color>\n<size=24>Mazo: {run.Deck.Count} cartas</size>";
-                sendButton.interactable = false;
+                paper.Interactable = false;
                 discardButton.interactable = false;
                 RefreshResult();
                 return;
@@ -343,7 +349,8 @@ namespace Palatro.Game.UI
             RefreshHand();
 
             bool playing = run.Phase == RunPhase.InOffer;
-            sendButton.interactable = playing;
+            paper.Interactable = playing;
+            paper.SetOffer($"Oferta: {offer.Company}\n<color=#{ColorUtility.ToHtmlStringRGB(Palette.For(offer.RequestedSector))}>Busca {Names.Of(offer.RequestedSector)}</color>");
             discardButton.interactable = playing && selected.Count > 0 && round.DiscardsLeft > 0;
             discardButton.SetLabel(selected.Count > 0 ? $"Descartar ({selected.Count})" : "Descartar");
 
@@ -499,8 +506,14 @@ namespace Palatro.Game.UI
             var jokerRow = UIFactory.Rect("JokerBar", root).Anchor(new Vector2(0, 1), new Vector2(1, 1), 20, -235, 20, 142);
             jokerBar = new JokerBarView(jokerRow, this);
 
-            // Tablero: tres columnas, una por sección
-            var board = UIFactory.Rect("Board", root).Anchor(Vector2.zero, new Vector2(0.72f, 1), 20, 340, 10, 250);
+            // Zona de lectura: ahí se despliega el CV (el tablero va dentro del papel; se monta abajo).
+            var readingZone = UIFactory.Rect("ReadingZone", root).Anchor(Vector2.zero, new Vector2(0.72f, 1), 20, 340, 10, 250);
+            BuildRestOfUI(root, readingZone);
+        }
+
+        /// <summary>Tablero: tres columnas, una por sección, dentro del papel del CV.</summary>
+        void BuildBoard(RectTransform board)
+        {
             boardRoot = board;
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(board, 20);
             foreach (var section in CVBoard.Sections)
@@ -527,7 +540,10 @@ namespace Palatro.Game.UI
                     slots[(section, i)] = slot;
                 }
             }
+        }
 
+        void BuildRestOfUI(RectTransform root, RectTransform readingZone)
+        {
             // Contador fichas × mult (lo que anima ScoreAnimator)
             var scorePanel = UIFactory.Rect("ChipsTimesMult", root).Anchor(new Vector2(0.72f, 1), Vector2.one, 10, -370, 20, 250);
             UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(scorePanel, 8);
@@ -568,15 +584,18 @@ namespace Palatro.Game.UI
 
             // Abajo: mano y botones
             var bottom = UIFactory.Rect("Bottom", root).Anchor(Vector2.zero, new Vector2(1, 0), 20, 20, 20, -310);
-            handArea = UIFactory.Rect("Hand", bottom).Stretch(0, 0, 380, 0);
+            // Bandeja del CV, a la izquierda de la mano
+            var trayArea = UIFactory.Rect("CVTray", bottom);
+            trayArea.anchorMin = trayArea.anchorMax = trayArea.pivot = Vector2.zero;
+            trayArea.sizeDelta = new Vector2(192, 244);
+            trayArea.anchoredPosition = new Vector2(0, 16);
+            handArea = UIFactory.Rect("Hand", bottom).Stretch(216, 0, 380, 0);
             var handLayout = UIFactory.Layout<UnityEngine.UI.HorizontalLayoutGroup>(handArea, 12,
                 controlWidth: true, controlHeight: true, expandWidth: true, expandHeight: true);
             handLayout.childAlignment = TextAnchor.MiddleLeft;
 
             var controls = UIFactory.Rect("Controls", bottom).Anchor(new Vector2(1, 0), Vector2.one, -360, 0, 0, 0);
             UIFactory.Layout<UnityEngine.UI.VerticalLayoutGroup>(controls, 14);
-            sendButton = UIFactory.Button(controls, "SendButton", "Enviar CV", Palette.Send, Send);
-            UIFactory.Size((RectTransform)sendButton.transform, height: 100, flexHeight: 0);
             discardButton = UIFactory.Button(controls, "DiscardButton", "Descartar", Palette.Discard, Discard);
             UIFactory.Size((RectTransform)discardButton.transform, height: 80, flexHeight: 0);
             messageText = UIFactory.Text(controls, "Message", "", 22);
@@ -584,6 +603,13 @@ namespace Palatro.Game.UI
             messageText.Outlined(); // tinta oscura sobre la mesa clara
 
             DragLayer = UIFactory.Rect("DragLayer", root).Stretch();
+
+            // El CV de papel: doblado en la bandeja, se abre en la zona de lectura y se le da a ella.
+            paper = CVPaper.Create(root, readingZone, trayArea, (RectTransform)interviewer.transform, DragLayer);
+            paper.Delivered = Send;
+            paper.HoverInterviewer = () => interviewer.SetMood(InterviewerView.Mood.Happy, 0.8f);
+            paper.PaperSound = pitch => sfx.Play(Sfx.Place, pitch);
+            BuildBoard(paper.Board);
 
             // Tienda: ocupa todo menos la barra superior y la de jokers, que se ordena desde aquí.
             // Pantalla de la tanda: igual que la tienda, debajo de la barra de jokers.

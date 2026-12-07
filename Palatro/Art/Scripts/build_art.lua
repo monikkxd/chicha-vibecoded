@@ -831,3 +831,79 @@ local function stamp(text, color, name, seed)
 end
 stamp("CONTRATADO", C.red, "stamp_hired", 11)
 stamp("SALTADA", C.blueDark, "stamp_skipped", 23)
+
+-- ==================================================================
+-- CV DESPLEGABLE (bandeja, CV doblado y a medio abrir, foto, sellos, zona punteada)
+-- ==================================================================
+FONT.V = { "#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.." }
+FONT.K = { "#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#" }
+
+local function photo(img, x, y)
+  rect(img, x, y, x + 13, y + 15, C.closed)
+  rect(img, x + 4, y + 2, x + 9, y + 7, C.slotDash)       -- cabeza
+  rect(img, x + 2, y + 9, x + 11, y + 15, C.slotDash)     -- hombros
+end
+
+-- CV doblado 32x40 (+1 de sombra): tres cuerpos con dos pliegues, foto, "CV" y renglones.
+do
+  local spr, img = new(33, 41)
+  rect(img, 1, 1, 32, 40, C.paperEdge)
+  rect(img, 0, 0, 31, 39, C.paperEdge); rect(img, 1, 1, 30, 38, C.paper)
+  for _, y in ipairs({ 13, 26 }) do hline(img, 1, 30, y, C.paperShadow) end
+  rect(img, 3, 3, 10, 11, C.closed); rect(img, 5, 4, 8, 7, C.slotDash); rect(img, 4, 8, 9, 11, C.slotDash)
+  local cells = textCells("CV", 1, 1)
+  for _, c in ipairs(cells) do px(img, c[1] + 15, c[2] + 4, C.ink) end
+  for i = 0, 2 do hline(img, 4, 27 - i * 5, 17 + i * 3, C.slotDash) end
+  for i = 0, 2 do hline(img, 4, 25 - i * 4, 30 + i * 3, C.slotDash) end
+  save(spr, "cv_folded")
+end
+
+-- CV a medio desplegar 48x56 (+1): arriba abierto, la solapa de abajo aún cae (en sombra).
+do
+  local spr, img = new(49, 57)
+  rect(img, 1, 1, 48, 56, C.paperEdge)
+  rect(img, 0, 0, 47, 55, C.paperEdge); rect(img, 1, 1, 46, 54, C.paper)
+  rect(img, 1, 28, 46, 54, C.paperShadow); hline(img, 1, 46, 27, C.paperEdge)
+  rect(img, 4, 4, 13, 14, C.closed); rect(img, 6, 5, 10, 9, C.slotDash); rect(img, 5, 10, 12, 14, C.slotDash)
+  local cells = textCells("CV", 1, 1)
+  for _, c in ipairs(cells) do px(img, c[1] + 18, c[2] + 5, C.ink) end
+  for i = 0, 2 do hline(img, 4, 42 - i * 6, 18 + i * 3, C.slotDash) end
+  save(spr, "cv_half")
+end
+
+-- Foto de carné de la cabecera del CV abierto.
+do local spr, img = new(14, 16); photo(img, 0, 0); save(spr, "cv_photo") end
+
+-- Bandeja de entrada: el fondo va detrás del CV y el frente delante (el papel asoma por arriba).
+do
+  local spr, img = new(48, 61)
+  rect(img, 0, 0, 47, 60, hex("7a8092")); rect(img, 2, 2, 45, 60, hex("9aa0b0"))
+  save(spr, "tray_back")
+end
+do
+  local spr, img = new(48, 15)
+  rect(img, 0, 0, 47, 14, hex("b8bdca")); hline(img, 0, 47, 0, C.white); hline(img, 0, 47, 14, hex("7a8092"))
+  save(spr, "tray_front")
+end
+
+-- Borde punteado blanco (se tiñe en Unity) para la zona de lectura y la de entrega. 9-slice en mosaico.
+do
+  local spr, img = new(8, 8)
+  for i = 0, 7 do
+    if (i // 2) % 2 == 0 then px(img, i, 0, C.white); px(img, i, 7, C.white); px(img, 0, i, C.white); px(img, 7, i, C.white) end
+  end
+  save(spr, "zone_dashed")
+end
+
+-- Sellos pequeños para el CV doblado.
+local function miniStamp(text, color, name)
+  local cells, tw, th = textCells(text, 1, 1)
+  local W, H = tw + 6, th + 6
+  local spr, img = new(W, H)
+  for x = 0, W - 1 do px(img, x, 0, color); px(img, x, H - 1, color) end
+  for y = 0, H - 1 do px(img, 0, y, color); px(img, W - 1, y, color) end
+  for _, c in ipairs(cells) do px(img, c[1] + 3, c[2] + 3, color) end
+  save(spr, name)
+end
+miniStamp("OK", C.red, "cv_stamp_hired")
+miniStamp("NO", C.blueDark, "cv_stamp_rejected")
