@@ -11,7 +11,7 @@ namespace Palatro.Game.UI
     /// </summary>
     public sealed class MainMenuScreen : MonoBehaviour
     {
-        const float LogoScale = 5f; // píxeles de pantalla por píxel del logo (sobre 1920x1080)
+        const float LogoScale = Art.Px; // píxeles de pantalla por píxel del logo (sobre 1920x1080)
 
         Sfx sfx;
         RectTransform root, logo, optionsPanel;
@@ -78,7 +78,7 @@ namespace Palatro.Game.UI
         /// </summary>
         void BuildBackground()
         {
-            const float deskTop = 260f, scale = 3f;
+            const float deskTop = 260f, scale = Art.Px;
             Art.Apply(UIFactory.Image(UIFactory.Rect("Background", root).Stretch(), Color.white), "wall_office",
                 UnityEngine.UI.Image.Type.Tiled);
             var desk = UIFactory.Rect("Desk", root).Anchor(Vector2.zero, new Vector2(1, 0), 0, 0, 0, -deskTop);
@@ -100,11 +100,11 @@ namespace Palatro.Game.UI
             PinnedNote(deco, new Vector2(1300, 330), 3, Palatro.Core.Sector.Sales, "8 años en\nVentas");
             PinnedNote(deco, new Vector2(1620, 380), -4, Palatro.Core.Sector.Operations, "Carné de\ncarretillero");
 
-            var stamp = PixelImage(deco, "stamp_hired", 6);
+            var stamp = PixelImage(deco, "stamp_hired", Art.Px);
             stamp.anchoredPosition = new Vector2(1430, 520);
             stamp.localRotation = Quaternion.Euler(0, 0, 12);
 
-            var mug = PixelImage(deco, "deco_mug", 5);
+            var mug = PixelImage(deco, "deco_mug", Art.Px);
             mug.anchoredPosition = new Vector2(1760, 140);
         }
 

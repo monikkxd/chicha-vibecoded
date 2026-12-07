@@ -82,11 +82,11 @@ namespace Palatro.Game.UI
             sectionIcon.anchoredPosition = new Vector2(-26, 0);
 
             var name = UIFactory.Text(view.body, "Name", card.Name, 24, TextAlignmentOptions.Top, Palette.Ink);
-            name.rectTransform.Stretch(12, 96, 16, 94);
+            name.rectTransform.Stretch(6, 96, 10, 94);
             name.fontStyle = FontStyles.Bold;
             AutoSize(name, 15, 24);
 
-            var info = UIFactory.Text(view.body, "Info", $"{Names.Of(card.Sector)} · Nv {card.Level}",
+            var info = UIFactory.Text(view.body, "Info", Names.Of(card.Sector),
                 17, TextAlignmentOptions.Bottom, new Color32(0x5a, 0x55, 0x60, 0xff));
             info.rectTransform.Anchor(Vector2.zero, new Vector2(1, 0), 10, 62, 14, -88);
 
@@ -109,8 +109,6 @@ namespace Palatro.Game.UI
         static void Outline(TextMeshProUGUI text)
         {
             text.fontStyle = FontStyles.Bold;
-            text.outlineWidth = 0.2f;
-            text.outlineColor = new Color32(0x3b, 0x33, 0x40, 0xff);
         }
 
         /// <summary>Marcada para descartar: la ficha sube y amarillea.</summary>

@@ -53,8 +53,6 @@ namespace Palatro.Game.UI
             label.fontStyle = FontStyles.Bold;
             label.textWrappingMode = TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Overflow;
-            label.outlineWidth = 0.25f;
-            label.outlineColor = new Color32(0, 0, 0, 220);
             var rt = label.rectTransform;
             rt.sizeDelta = new Vector2(600, 80);
             rt.position = worldPosition;

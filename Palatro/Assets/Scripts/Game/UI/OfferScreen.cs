@@ -53,9 +53,9 @@ namespace Palatro.Game.UI
         InterviewerView interviewer;
 
         /// <summary>Hueco del borde de la mesa, desde abajo: ahí se apoyan la mano y la entrevistadora.</summary>
-        const float DeskTop = 330f;
+        const float DeskTop = 332f;
         /// <summary>Escala de la entrevistadora (píxeles de pantalla por píxel del sprite).</summary>
-        const float InterviewerScale = 2f;
+        const float InterviewerScale = Art.Px;
         readonly Dictionary<Section, RectTransform> headers = new Dictionary<Section, RectTransform>();
 
         /// <summary>True mientras se anima una puntuación: la pantalla no acepta acciones.</summary>

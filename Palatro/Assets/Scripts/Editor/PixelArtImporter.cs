@@ -13,22 +13,22 @@ namespace Palatro.EditorTools
     public sealed class PixelArtImporter : AssetPostprocessor
     {
         const string Folder = "Assets/Resources/Art/";
-        /// <summary>Estilo v2: 1 píxel del sprite = 2 unidades de UI (sobre 1920x1080).</summary>
-        public const float PixelsPerUnit = 50f;
+        /// <summary>Estilo v3: 1 píxel del sprite = 4 unidades de UI (sobre 1920x1080).</summary>
+        public const float PixelsPerUnit = 25f;
 
         /// <summary>Bordes de 9-slice en píxeles del sprite: izquierda, abajo, derecha, arriba.</summary>
         static readonly Dictionary<string, Vector4> Borders = new Dictionary<string, Vector4>
         {
-            { "card_paper", new Vector4(12, 12, 12, 12) },
-            { "band", new Vector4(4, 4, 4, 4) },
-            { "tag", new Vector4(6, 6, 6, 6) },
-            { "button", new Vector4(10, 10, 10, 10) },
-            { "slot_open", new Vector4(8, 8, 8, 8) },
-            { "panel_dark", new Vector4(8, 8, 8, 8) },
-            { "certificate", new Vector4(12, 12, 12, 12) },
-            { "postit", new Vector4(8, 8, 8, 8) },
-            { "slider_track", new Vector4(6, 4, 6, 4) },
-            { "desk_surface", new Vector4(0, 0, 0, 8) },
+            { "card_paper", new Vector4(3, 3, 3, 3) },
+            { "band", new Vector4(1, 1, 1, 1) },
+            { "tag", new Vector4(2, 2, 2, 2) },
+            { "button", new Vector4(3, 3, 3, 3) },
+            { "slot_open", new Vector4(2, 2, 2, 2) },
+            { "panel_dark", new Vector4(2, 2, 2, 2) },
+            { "certificate", new Vector4(3, 3, 3, 3) },
+            { "postit", new Vector4(2, 2, 2, 2) },
+            { "slider_track", new Vector4(2, 1, 2, 1) },
+            { "desk_surface", new Vector4(0, 0, 0, 3) },
         };
 
         void OnPreprocessTexture()

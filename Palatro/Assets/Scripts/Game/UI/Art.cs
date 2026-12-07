@@ -35,13 +35,20 @@ namespace Palatro.Game.UI
             return image;
         }
 
-        /// <summary>Crea un icono (sin estirar, respetando proporción) dentro de un rect.</summary>
-        public static UnityEngine.UI.Image Icon(RectTransform parent, string name, float size)
+        /// <summary>Unidades de UI por píxel de arte: todo el juego usa el mismo tamaño de píxel.</summary>
+        public const float Px = 4f;
+
+        /// <summary>
+        /// Crea un icono a su tamaño nativo ×<see cref="Px"/> (pixel perfect).
+        /// <paramref name="fallbackSize"/> solo se usa si falta el sprite.
+        /// </summary>
+        public static UnityEngine.UI.Image Icon(RectTransform parent, string name, float fallbackSize = 0)
         {
             var rt = UIFactory.Rect("Icon " + name, parent);
-            rt.sizeDelta = new Vector2(size, size);
+            var sprite = Get(name);
+            rt.sizeDelta = sprite != null ? sprite.rect.size * Px : new Vector2(fallbackSize, fallbackSize);
             var image = rt.gameObject.AddComponent<UnityEngine.UI.Image>();
-            image.sprite = Get(name);
+            image.sprite = sprite;
             image.preserveAspect = true;
             image.raycastTarget = false;
             return image;

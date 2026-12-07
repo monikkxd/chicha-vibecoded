@@ -15,7 +15,7 @@ namespace Palatro.Game.UI
         const float TypeFrameTime = 0.14f;
 
         /// <summary>Filas del sprite por debajo del borde de la mesa (para alinearla con la mesa del fondo).</summary>
-        public const int RowsBelowDesk = 3;
+        public const int RowsBelowDesk = 0;
 
         readonly Sprite[] bodyFrames = new Sprite[2];
         readonly Dictionary<Mood, Sprite> faces = new Dictionary<Mood, Sprite>();
@@ -66,6 +66,8 @@ namespace Palatro.Game.UI
 
         void Update()
         {
+            // Sin sprites cargados (p. ej. tras recargar scripts en Play) no hay nada que animar.
+            if (body == null || face == null || !faces.ContainsKey(Mood.Neutral)) return;
             float now = Time.unscaledTime;
 
             // Tecleo: alterna las manos, con algún respiro para que no parezca un metrónomo.

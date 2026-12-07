@@ -6,18 +6,29 @@ namespace Palatro.Game.UI
     /// <summary>Atajos para montar la UI fea del prototipo desde código.</summary>
     public static class UIFactory
     {
-        /// <summary>Canvas a pantalla completa, escalado sobre 1920x1080, hijo de <paramref name="parent"/>.</summary>
+        /// <summary>
+        /// Canvas a pantalla completa con escala entera (pixel perfect). Devuelve el "marco":
+        /// un rect fijo de 1920x1080 unidades (480x270 píxeles de arte) centrado en pantalla;
+        /// lo que sobra alrededor se rellena con la pared de la oficina.
+        /// </summary>
         public static RectTransform CreateCanvas(Transform parent)
         {
             var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas),
                 typeof(UnityEngine.UI.CanvasScaler), typeof(UnityEngine.UI.GraphicRaycaster));
             canvasGo.transform.SetParent(parent, false);
             canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.GetComponent<UnityEngine.UI.CanvasScaler>();
-            scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
-            return (RectTransform)canvasGo.transform;
+            canvasGo.AddComponent<PixelPerfectScaler>();
+            var canvasRt = (RectTransform)canvasGo.transform;
+
+            var bars = Image(Rect("Letterbox", canvasRt).Stretch(), Color.white);
+            Art.Apply(bars, "wall_office", UnityEngine.UI.Image.Type.Tiled);
+
+            var frame = Rect("Frame", canvasRt);
+            frame.anchorMin = frame.anchorMax = frame.pivot = new Vector2(0.5f, 0.5f);
+            frame.sizeDelta = new Vector2(1920, 1080);
+            frame.anchoredPosition = Vector2.zero;
+            frame.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            return frame;
         }
 
         /// <summary>Crea el EventSystem (con el Input System nuevo) si la escena no tiene.</summary>
@@ -28,13 +39,11 @@ namespace Palatro.Game.UI
                 typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
         }
 
-        /// <summary>Texto en tinta oscura con un halo claro, para que se lea sobre la pared de la oficina.</summary>
+        /// <summary>Texto en tinta oscura, para que se lea sobre la pared de la oficina.</summary>
         public static TextMeshProUGUI Outlined(this TextMeshProUGUI text, float width = 0.2f)
         {
             text.fontStyle |= FontStyles.Bold;
             text.color = Palette.Ink;
-            text.outlineWidth = width;
-            text.outlineColor = new Color32(0xf4, 0xf0, 0xf8, 0xff);
             return text;
         }
 
@@ -89,6 +98,7 @@ namespace Palatro.Game.UI
             tmp.raycastTarget = false;
             tmp.textWrappingMode = TextWrappingModes.Normal;
             tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.gameObject.AddComponent<PixelText>();
             return tmp;
         }
 
@@ -114,8 +124,6 @@ namespace Palatro.Game.UI
             var text = Text(rt, "Label", label, fontSize);
             text.rectTransform.Stretch(8, 14, 8, 4); // el labio inferior del botón no lleva texto
             text.fontStyle = FontStyles.Bold;
-            text.outlineWidth = 0.2f;
-            text.outlineColor = new Color32(0x3b, 0x33, 0x40, 0xff);
             return button;
         }
 

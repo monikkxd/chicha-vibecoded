@@ -118,7 +118,7 @@ namespace Palatro.Game.UI
             var image = Art.Icon(card, sprite, 0);
             var rt = image.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.28f);
-            if (image.sprite != null) rt.sizeDelta = image.sprite.rect.size * 5;
+            if (image.sprite != null) rt.sizeDelta = image.sprite.rect.size * Art.Px;
             rt.localRotation = Quaternion.Euler(0, 0, angle);
         }
 
